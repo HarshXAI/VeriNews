@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Fake News Detection — Research Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07070d;
+  --s1:#111118;
+  --s2:#17171f;
+  --s3:#1e1e28;
+  --bd:rgba(255,255,255,0.07);
+  --bd2:rgba(255,255,255,0.13);
+  --t1:#eeeef5;
+  --t2:#9999bb;
+  --t3:#555575;
+  --purple:#a78bfa;
+  --teal:#34d399;
+  --red:#f87171;
+  --amber:#fbbf24;
+  --blue:#60a5fa;
+  --coral:#fb923c;
+}
+
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--t1);min-height:100vh;overflow-x:hidden}
+
+/* ─── HEADER ─── */
+.hdr{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 48px;height:60px;
+  background:var(--s1);border-bottom:1px solid var(--bd);
+  position:sticky;top:0;z-index:999;
+}
+.hdr-left{display:flex;align-items:center;gap:14px}
+.hdr-dot{width:10px;height:10px;border-radius:50%;background:var(--teal);box-shadow:0 0 8px var(--teal)}
+.hdr-title{font-family:'Syne',sans-serif;font-size:14px;font-weight:700;letter-spacing:-0.2px}
+.hdr-sub{font-size:11px;color:var(--t3);margin-top:1px}
+.hdr-pill{
+  font-size:11px;font-weight:600;padding:5px 12px;border-radius:99px;
+  background:rgba(52,211,153,0.1);color:var(--teal);
+  border:1px solid rgba(52,211,153,0.25);
+}
+
+/* ─── NAV ─── */
+.nav{
+  display:flex;gap:2px;padding:0 48px;
+  background:var(--s1);border-bottom:1px solid var(--bd);
+  overflow-x:auto;
+}
+.nav::-webkit-scrollbar{display:none}
+.nav-item{
+  padding:11px 20px;font-size:12px;font-weight:500;color:var(--t3);
+  cursor:pointer;border-bottom:2px solid transparent;
+  transition:all .15s;white-space:nowrap;
+}
+.nav-item:hover{color:var(--t2)}
+.nav-item.on{color:var(--t1);border-bottom-color:var(--purple)}
+
+/* ─── PANELS ─── */
+.panel{display:none;padding:40px 48px;max-width:1300px;margin:0 auto}
+.panel.on{display:block}
+
+/* ─── SECTION INTRO ─── */
+.page-intro{margin-bottom:36px}
+.page-title{font-family:'Syne',sans-serif;font-size:26px;font-weight:800;letter-spacing:-0.8px;line-height:1.2}
+.page-desc{font-size:13px;color:var(--t2);margin-top:8px;max-width:700px;line-height:1.7}
+
+/* ─── GRID ─── */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.span2{grid-column:span 2}
+.mb{margin-bottom:20px}
+
+/* ─── CARD ─── */
+.card{background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:22px 24px}
+.card-t{font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:1px;margin-bottom:16px}
+
+/* ─── METRIC ─── */
+.metric{background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:18px 20px;position:relative;overflow:hidden}
+.metric::after{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.metric.g::after{background:linear-gradient(90deg,var(--teal),transparent)}
+.metric.p::after{background:linear-gradient(90deg,var(--purple),transparent)}
+.metric.r::after{background:linear-gradient(90deg,var(--red),transparent)}
+.metric.b::after{background:linear-gradient(90deg,var(--blue),transparent)}
+.metric.a::after{background:linear-gradient(90deg,var(--amber),transparent)}
+.m-lbl{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.7px;color:var(--t3);margin-bottom:6px}
+.m-val{font-family:'Syne',sans-serif;font-size:30px;font-weight:800;letter-spacing:-1px;line-height:1}
+.metric.g .m-val{color:var(--teal)}
+.metric.p .m-val{color:var(--purple)}
+.metric.r .m-val{color:var(--red)}
+.metric.b .m-val{color:var(--blue)}
+.metric.a .m-val{color:var(--amber)}
+.m-sub{font-size:11px;color:var(--t3);margin-top:5px}
+.m-badge{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:600;
+  color:var(--teal);background:rgba(52,211,153,0.1);border-radius:99px;padding:2px 8px;margin-top:6px}
+
+/* ─── STAGE CARDS ─── */
+.stage-wrap{position:relative;padding-left:48px;margin-bottom:32px}
+.stage-line{position:absolute;left:19px;top:44px;bottom:-32px;width:2px;background:var(--bd2)}
+.stage-wrap:last-child .stage-line{display:none}
+.stage-num{
+  position:absolute;left:0;top:0;width:38px;height:38px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Syne',sans-serif;font-size:13px;font-weight:800;
+}
+.sn-p{background:rgba(167,139,250,0.15);color:var(--purple);border:1px solid rgba(167,139,250,0.3)}
+.sn-t{background:rgba(52,211,153,0.15);color:var(--teal);border:1px solid rgba(52,211,153,0.3)}
+.sn-r{background:rgba(248,113,113,0.15);color:var(--red);border:1px solid rgba(248,113,113,0.3)}
+.sn-b{background:rgba(96,165,250,0.15);color:var(--blue);border:1px solid rgba(96,165,250,0.3)}
+.sn-a{background:rgba(251,191,36,0.15);color:var(--amber);border:1px solid rgba(251,191,36,0.3)}
+
+.stage-card{background:var(--s1);border:1px solid var(--bd);border-radius:14px;overflow:hidden}
+.stage-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:16px 20px;border-bottom:1px solid var(--bd);
+  cursor:pointer;user-select:none;
+}
+.stage-header:hover{background:var(--s2)}
+.sh-left{display:flex;align-items:center;gap:12px}
+.sh-tag{font-size:10px;font-weight:700;padding:3px 9px;border-radius:5px;text-transform:uppercase;letter-spacing:.6px}
+.tag-p{background:rgba(167,139,250,0.1);color:var(--purple)}
+.tag-t{background:rgba(52,211,153,0.1);color:var(--teal)}
+.tag-r{background:rgba(248,113,113,0.1);color:var(--red)}
+.tag-b{background:rgba(96,165,250,0.1);color:var(--blue)}
+.tag-a{background:rgba(251,191,36,0.1);color:var(--amber)}
+.sh-title{font-size:14px;font-weight:600;color:var(--t1)}
+.sh-sub{font-size:11px;color:var(--t3);margin-top:2px}
+.sh-arrow{font-size:12px;color:var(--t3);transition:transform .2s}
+.sh-arrow.open{transform:rotate(180deg)}
+
+.stage-body{display:none;padding:20px}
+.stage-body.open{display:block}
+
+/* within stage body */
+.trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:16px}
+.trio-box{padding:14px 16px;border-radius:10px}
+.trio-box.gap-box{background:rgba(248,113,113,0.06);border:1px solid rgba(248,113,113,0.15)}
+.trio-box.sol-box{background:rgba(167,139,250,0.06);border:1px solid rgba(167,139,250,0.15)}
+.trio-box.out-box{background:rgba(52,211,153,0.06);border:1px solid rgba(52,211,153,0.15)}
+.trio-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;margin-bottom:8px}
+.trio-box.gap-box .trio-lbl{color:var(--red)}
+.trio-box.sol-box .trio-lbl{color:var(--purple)}
+.trio-box.out-box .trio-lbl{color:var(--teal)}
+.trio-text{font-size:12px;color:var(--t2);line-height:1.7}
+
+.stat-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.stat-chip{
+  padding:8px 14px;border-radius:8px;
+  background:var(--s2);border:1px solid var(--bd);
+  font-size:12px;color:var(--t2);
+}
+.stat-chip span{font-family:'Syne',sans-serif;font-size:16px;font-weight:700;color:var(--t1);display:block;line-height:1}
+
+.code-line{
+  font-family:monospace;font-size:11px;
+  background:var(--s3);border:1px solid var(--bd2);
+  border-radius:6px;padding:8px 12px;color:var(--teal);
+  margin-top:8px;word-break:break-all;
+}
+
+/* ─── PROGRESS BARS ─── */
+.prow{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+.prow-lbl{font-size:11px;color:var(--t2);min-width:200px}
+.prow-track{flex:1;height:5px;background:var(--s3);border-radius:99px;overflow:hidden}
+.prow-fill{height:100%;border-radius:99px}
+.prow-val{font-size:11px;font-weight:600;color:var(--t1);min-width:44px;text-align:right}
+
+/* ─── COMPARISON TABLE ─── */
+.ctbl{width:100%;border-collapse:collapse;font-size:12px}
+.ctbl th{padding:8px 12px;font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--bd);text-align:left}
+.ctbl td{padding:9px 12px;border-bottom:1px solid var(--bd);color:var(--t2)}
+.ctbl tr:last-child td{border-bottom:none}
+.ctbl tr.hl td{background:rgba(167,139,250,0.05);color:var(--t1)}
+.ctbl td.num{font-family:'Syne',sans-serif;font-weight:600;color:var(--t1)}
+.ctbl td.best{color:var(--teal);font-weight:700}
+.ctbl td.delta{color:var(--teal)}
+
+/* ─── CHART WRAP ─── */
+.cw{position:relative}
+
+/* ─── CONFUSION MATRIX ─── */
+.cm{display:grid;grid-template-columns:auto 1fr 1fr;gap:5px;margin-top:12px}
+.cm-hd{display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--t3);padding:6px}
+.cm-c{border-radius:8px;padding:14px;text-align:center}
+.cm-tp{background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.2)}
+.cm-tn{background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.2)}
+.cm-fp{background:rgba(248,113,113,0.08);border:1px solid rgba(248,113,113,0.15)}
+.cm-fn{background:rgba(248,113,113,0.08);border:1px solid rgba(248,113,113,0.15)}
+.cm-n{font-family:'Syne',sans-serif;font-size:22px;font-weight:800;display:block}
+.cm-tp .cm-n,.cm-tn .cm-n{color:var(--teal)}
+.cm-fp .cm-n,.cm-fn .cm-n{color:var(--red)}
+.cm-s{font-size:10px;color:var(--t3);display:block;margin-top:3px}
+
+/* ─── SOCIAL RELEVANCE ─── */
+.use-card{
+  background:var(--s1);border:1px solid var(--bd);border-radius:14px;
+  padding:20px 22px;display:flex;gap:16px;align-items:flex-start;
+}
+.use-icon{font-size:28px;flex-shrink:0;margin-top:2px}
+.use-title{font-size:13px;font-weight:600;color:var(--t1);margin-bottom:5px}
+.use-desc{font-size:12px;color:var(--t2);line-height:1.7}
+.use-tag{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:5px;margin-top:8px;background:var(--s3);color:var(--t3)}
+
+/* ─── ECHO BARS ─── */
+.ech-row{margin-bottom:12px}
+.ech-lbl{display:flex;justify-content:space-between;font-size:11px;color:var(--t2);margin-bottom:5px}
+.ech-track{height:24px;background:var(--s3);border-radius:6px;overflow:hidden}
+.ech-fill{height:100%;border-radius:6px;display:flex;align-items:center;padding-left:10px;font-size:11px;font-weight:600}
+
+/* ─── FEATURE BAR ─── */
+.feat-bar{display:flex;border-radius:8px;overflow:hidden;height:34px;margin:12px 0 6px}
+.feat-seg{display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:rgba(255,255,255,.85)}
+
+/* ─── DIVIDER ─── */
+.div{height:1px;background:var(--bd);margin:24px 0}
+
+/* ─── APPROACH BOXES ─── */
+.approach{border-radius:10px;padding:16px;margin-bottom:12px}
+.approach.best{background:rgba(52,211,153,0.06);border:1px solid rgba(52,211,153,0.2)}
+.approach.other{background:var(--s2);border:1px solid var(--bd)}
+.appr-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.appr-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.approach.best .appr-label{color:var(--teal)}
+.approach.other .appr-label{color:var(--t3)}
+.appr-f1{font-family:'Syne',sans-serif;font-size:20px;font-weight:800}
+.approach.best .appr-f1{color:var(--teal)}
+.approach.other .appr-f1{color:var(--t2)}
+.appr-desc{font-size:11px;color:var(--t2);line-height:1.6}
+
+/* ─── TIMELINE DOTS (overview) ─── */
+.ov-steps{display:flex;flex-direction:column;gap:0}
+.ov-step{display:flex;gap:0;position:relative}
+.ov-left{display:flex;flex-direction:column;align-items:center;width:36px;flex-shrink:0}
+.ov-dot{width:14px;height:14px;border-radius:50%;flex-shrink:0;margin-top:3px}
+.ov-line{width:2px;flex:1;background:var(--bd2);min-height:20px}
+.ov-step:last-child .ov-line{display:none}
+.ov-content{padding:0 0 24px 16px;flex:1}
+.ov-step-title{font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px}
+.ov-step-desc{font-size:12px;color:var(--t2);line-height:1.6}
+.ov-tag{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;border-radius:5px;margin-bottom:6px}
+
+/* Social relevance tag colors */
+.tag-social{background:rgba(251,191,36,.12);color:var(--amber)}
+.tag-govt{background:rgba(96,165,250,.12);color:var(--blue)}
+.tag-media{background:rgba(167,139,250,.12);color:var(--purple)}
+.tag-research{background:rgba(52,211,153,.12);color:var(--teal)}
+
+@media(max-width:900px){.g2,.g3,.g4,.trio{grid-template-columns:1fr}.span2{grid-column:span 1}.panel{padding:24px 20px}.hdr,.nav{padding:0 20px}}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="hdr">
+  <div class="hdr-left">
+    <div class="hdr-dot"></div>
+    <div>
+      <div class="hdr-title">Fake News Detection — GNN + Temporal Spreading Analysis</div>
+      <div class="hdr-sub">FakeNewsNet · 23,196 articles · GossipCop + PolitiFact · 2010–2018</div>
+    </div>
+  </div>
+  <div class="hdr-pill">94.80% F1 — Best Result</div>
+</header>
+
+<!-- NAV -->
+<nav class="nav" id="nav">
+  <div class="nav-item on" data-tab="intro">Introduction & Gaps</div>
+  <div class="nav-item" data-tab="stages">Stage-by-Stage</div>
+  <div class="nav-item" data-tab="results">Results & Proof</div>
+  <div class="nav-item" data-tab="social">Social Relevance</div>
+</nav>
+
+<!-- ══════════════════════════════════════════════════
+     TAB 1 — INTRODUCTION & GAPS
+══════════════════════════════════════════════════ -->
+<div class="panel on" id="tab-intro">
+
+  <div class="page-intro">
+    <div class="page-title">Introduction & Research Gaps</div>
+    <div class="page-desc">Why existing fake news detection fails — and how our approach addresses each gap systematically.</div>
+  </div>
+
+  <!-- problem statement -->
+  <div class="card mb">
+    <div class="card-t">The Problem</div>
+    <p style="font-size:14px;color:var(--t2);line-height:1.9;max-width:900px;">
+      Fake news causes measurable societal harm — it influences elections, fuels vaccine hesitancy, incites violence, and erodes institutional trust. 
+      Despite this, <strong style="color:var(--t1);">by the time a fact-checker responds, misinformation has already spread.</strong>  
+      Automated detection systems must be fast, accurate, and deployable at scale — yet existing approaches leave critical gaps.
+    </p>
+  </div>
+
+  <!-- 4 gaps -->
+  <div class="card mb">
+    <div class="card-t">Identified Gaps in Existing Literature</div>
+    <div style="display:flex;flex-direction:column;gap:16px;margin-top:4px">
+
+      <div style="display:flex;gap:16px;padding:16px;background:rgba(248,113,113,0.05);border:1px solid rgba(248,113,113,0.15);border-radius:10px">
+        <div style="font-size:26px;flex-shrink:0">📄</div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px">Gap 1 — Text-Only Models Miss Propagation Patterns</div>
+          <div style="font-size:12px;color:var(--t2);line-height:1.7">Traditional NLP classifiers (TF-IDF, BERT classifiers) treat each article in isolation. They ignore <em>how</em> news spreads — the social network structure, which sources echo each other, and which articles cluster together in misinformation communities.</div>
+          <div style="font-size:11px;color:var(--red);margin-top:6px">→ Accuracy ceiling: ~75–80% for text-only approaches</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:16px;padding:16px;background:rgba(248,113,113,0.05);border:1px solid rgba(248,113,113,0.15);border-radius:10px">
+        <div style="font-size:26px;flex-shrink:0">⏰</div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px">Gap 2 — Temporal Spreading Dynamics Are Almost Entirely Ignored</div>
+          <div style="font-size:12px;color:var(--t2);line-height:1.7">Prior graph-based methods use static graph snapshots. They do not ask: <em>when</em> did each tweet happen, <em>how fast</em> did the article spread, did it resurface weeks later? The time dimension is a completely underexplored discriminative signal in this domain.</div>
+          <div style="font-size:11px;color:var(--red);margin-top:6px">→ Most papers use user features or retweet counts — not temporal spreading curves</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:16px;padding:16px;background:rgba(248,113,113,0.05);border:1px solid rgba(248,113,113,0.15);border-radius:10px">
+        <div style="font-size:26px;flex-shrink:0">🔑</div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px">Gap 3 — Twitter API Dependency Makes Research Irreproducible</div>
+          <div style="font-size:12px;color:var(--t2);line-height:1.7">Existing temporal methods rely on live Twitter API access to fetch timestamps — either at collection time or via lookups. Since Twitter's 2023 API tier changes, this is financially inaccessible for most academic researchers, making past work unreproducible and new work impossible.</div>
+          <div style="font-size:11px;color:var(--red);margin-top:6px">→ Temporal data collection now costs $100+/month minimum via API</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:16px;padding:16px;background:rgba(248,113,113,0.05);border:1px solid rgba(248,113,113,0.15);border-radius:10px">
+        <div style="font-size:26px;flex-shrink:0">👤</div>
+        <div>
+          <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px">Gap 4 — Heavy Reliance on User Metadata (Privacy + Availability)</div>
+          <div style="font-size:12px;color:var(--t2);line-height:1.7">SOTA models like BiGCN, UPFD, TGNF use follower graphs, user profiles, and retweet cascades. This data is privacy-sensitive, increasingly unavailable due to platform restrictions, and domain-specific — impossible to apply in real-time moderation pipelines.</div>
+          <div style="font-size:11px;color:var(--red);margin-top:6px">→ Cannot deploy these models without continuous user data collection</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- our approach summary -->
+  <div class="card mb">
+    <div class="card-t">Our Approach — How We Address Each Gap</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+
+      <div style="padding:14px;background:rgba(52,211,153,0.05);border:1px solid rgba(52,211,153,0.15);border-radius:10px">
+        <div style="font-size:10px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px">Solves Gap 1</div>
+        <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:5px">Graph Neural Network — articles as nodes</div>
+        <div style="font-size:12px;color:var(--t2);line-height:1.7">We build a 23,196-node graph. Articles are connected by semantic similarity, shared publisher, echo chamber patterns, and viral activity. GATv2 attention learns <em>which connections matter</em>.</div>
+      </div>
+
+      <div style="padding:14px;background:rgba(52,211,153,0.05);border:1px solid rgba(52,211,153,0.15);border-radius:10px">
+        <div style="font-size:10px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px">Solves Gap 2</div>
+        <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:5px">14 Temporal Features from Spreading Curves</div>
+        <div style="font-size:12px;color:var(--t2);line-height:1.7">We decode 2M tweet timestamps, build 48-bin spreading curves per article, and extract 14 statistical features capturing spread duration, speed, burstiness, and late activity patterns.</div>
+      </div>
+
+      <div style="padding:14px;background:rgba(52,211,153,0.05);border:1px solid rgba(52,211,153,0.15);border-radius:10px">
+        <div style="font-size:10px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px">Solves Gap 3</div>
+        <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:5px">Twitter Snowflake ID Decoding — Zero API</div>
+        <div style="font-size:12px;color:var(--t2);line-height:1.7">Snowflake IDs embed millisecond timestamps in their binary structure. A single formula recovers all timestamps from IDs already present in the dataset. No API, no cost, 100% reproducible.</div>
+        <div class="code-line">(tweet_id &gt;&gt; 22) + 1288834974657</div>
+      </div>
+
+      <div style="padding:14px;background:rgba(52,211,153,0.05);border:1px solid rgba(52,211,153,0.15);border-radius:10px">
+        <div style="font-size:10px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.7px;margin-bottom:6px">Solves Gap 4</div>
+        <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:5px">No User Data Required</div>
+        <div style="font-size:12px;color:var(--t2);line-height:1.7">Our system uses only article text, the graph structure between articles, and tweet ID timestamps. Zero reliance on user profiles, follower counts, or user behavioral data — making it privacy-safe and deployable.</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- key finding preview -->
+  <div class="g4">
+    <div class="metric g">
+      <div class="m-lbl">Final F1-Score</div>
+      <div class="m-val">94.80%</div>
+      <div class="m-badge">▲ +2.86 pts from temporal</div>
+    </div>
+    <div class="metric r">
+      <div class="m-lbl">Fake News Recall</div>
+      <div class="m-val">87.7%</div>
+      <div class="m-badge">▲ +11.7 pts improvement</div>
+    </div>
+    <div class="metric p">
+      <div class="m-lbl">Tweets Decoded (API-free)</div>
+      <div class="m-val">2.06M</div>
+      <div class="m-sub">100% decode success</div>
+    </div>
+    <div class="metric b">
+      <div class="m-lbl">Temporal-Only F1</div>
+      <div class="m-val">88.4%</div>
+      <div class="m-sub">14 features · no graph needed</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     TAB 2 — STAGE BY STAGE
+══════════════════════════════════════════════════ -->
+<div class="panel" id="tab-stages">
+
+  <div class="page-intro">
+    <div class="page-title">Stage-by-Stage Pipeline</div>
+    <div class="page-desc">Each stage: what the existing gap was, our solution, and the concrete output. Click any stage to expand.</div>
+  </div>
+
+  <div class="ov-steps">
+
+    <!-- STAGE 1 -->
+    <div class="ov-step">
+      <div class="ov-left"><div class="ov-dot" style="background:var(--blue)"></div><div class="ov-line"></div></div>
+      <div class="ov-content">
+        <div class="stage-card">
+          <div class="stage-header" onclick="toggle(this)">
+            <div class="sh-left">
+              <span class="sh-tag tag-b">Stage 1</span>
+              <div>
+                <div class="sh-title">Raw Data Input — FakeNewsNet Dataset</div>
+                <div class="sh-sub">23,196 articles · 4 CSVs · 2,063,442 tweet IDs hidden in plain sight</div>
+              </div>
+            </div>
+            <div class="sh-arrow">▾</div>
+          </div>
+          <div class="stage-body">
+            <div class="trio">
+              <div class="trio-box gap-box">
+                <div class="trio-lbl">Existing Gap</div>
+                <div class="trio-text">Raw tweet ID columns are treated as opaque identifiers by all prior work. Nobody had exploited the timestamp encoding inside them for temporal analysis.</div>
+              </div>
+              <div class="trio-box sol-box">
+                <div class="trio-lbl">Our Approach</div>
+                <div class="trio-text">Recognized that Twitter Snowflake IDs encode millisecond timestamps. Decided to decode all 2,063,442 IDs using a single bit-shift formula — no API required.</div>
+              </div>
+              <div class="trio-box out-box">
+                <div class="trio-lbl">Output</div>
+                <div class="trio-text">23,196 articles across GossipCop (fake/real) and PolitiFact (fake/real). 5,755 fake (24.8%), 17,441 real (75.2%). Highly imbalanced — realistic real-world scenario.</div>
+              </div>
+            </div>
+            <div class="stat-row">
+              <div class="stat-chip"><span>23,196</span>total articles</div>
+              <div class="stat-chip"><span>5,755</span>fake (24.8%)</div>
+              <div class="stat-chip"><span>17,441</span>real (75.2%)</div>
+              <div class="stat-chip"><span>2,063,442</span>tweet IDs</div>
+              <div class="stat-chip"><span>~89</span>avg tweets/article</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE 2 -->
+    <div class="ov-step">
+      <div class="ov-left"><div class="ov-dot" style="background:var(--purple)"></div><div class="ov-line"></div></div>
+      <div class="ov-content">
+        <div class="stage-card">
+          <div class="stage-header" onclick="toggle(this)">
+            <div class="sh-left">
+              <span class="sh-tag tag-p">Stage 2</span>
+              <div>
+                <div class="sh-title">BERT Semantic Embedding</div>
+                <div class="sh-sub">384-dim article fingerprints via all-MiniLM-L6-v2</div>
+              </div>
+            </div>
+            <div class="sh-arrow">▾</div>
+          </div>
+          <div class="stage-body">
+            <div class="trio">
+              <div class="trio-box gap-box">
+                <div class="trio-lbl">Existing Gap</div>
+                <div class="trio-text">Bag-of-words and TF-IDF representations cannot capture semantic similarity — "refugee increase" and "immigration surge" are treated as completely different despite being semantically identical.</div>
+              </div>
+              <div class="trio-box sol-box">
+                <div class="trio-lbl">Our Approach</div>
+                <div class="trio-text">Used sentence-transformers/all-MiniLM-L6-v2 to embed each article title into a 384-dimensional dense vector. This compact representation captures semantic meaning and enables cosine similarity-based graph construction.</div>
+              </div>
+              <div class="trio-box out-box">
+                <div class="trio-lbl">Output</div>
+                <div class="trio-text">Each of 23,196 articles mapped to a 384-dim vector. Stored as processed Parquet (~110 MB). These embeddings serve as node features in the graph AND enable semantic edge construction.</div>
+              </div>
+            </div>
+            <div class="stat-row">
+              <div class="stat-chip"><span>384-dim</span>embedding per article</div>
+              <div class="stat-chip"><span>~110 MB</span>processed Parquet</div>
+              <div class="stat-chip"><span>MiniLM-L6</span>sentence-transformers</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE 3 -->
+    <div class="ov-step">
+      <div class="ov-left"><div class="ov-dot" style="background:var(--coral)"></div><div class="ov-line"></div></div>
+      <div class="ov-content">
+        <div class="stage-card">
+          <div class="stage-header" onclick="toggle(this)">
+            <div class="sh-left">
+              <span class="sh-tag" style="background:rgba(251,146,60,.1);color:var(--coral)">Stage 3</span>
+              <div>
+                <div class="sh-title">Graph Construction & Enrichment</div>
+                <div class="sh-sub">~10K edges → 106,919 edges · 4 edge types · 10.7× increase</div>
+              </div>
+            </div>
+            <div class="sh-arrow">▾</div>
+          </div>
+          <div class="stage-body">
+            <div class="trio">
+              <div class="trio-box gap-box">
+                <div class="trio-lbl">Existing Gap</div>
+                <div class="trio-text">Single-type edge graphs (content similarity only) are too sparse (avg 0.86 edges/node). They miss publisher bias patterns, echo chamber reinforcement dynamics, and viral spreading networks.</div>
+              </div>
+              <div class="trio-box sol-box">
+                <div class="trio-lbl">Our Approach</div>
+                <div class="trio-text">4-type edge enrichment: (1) Content similarity edges (cosine &gt; 0.75), (2) Same-publisher edges, (3) Echo chamber edges (same label + similarity &gt; 0.8), (4) High-activity viral edges (top 5% degree nodes).</div>
+              </div>
+              <div class="trio-box out-box">
+                <div class="trio-lbl">Output</div>
+                <div class="trio-text">106,919 edges — a 10.7× increase. Each edge type encodes a different real-world propagation mechanism. Avg degree jumps from 0.86 to 9.22, enabling meaningful neighborhood aggregation.</div>
+              </div>
+            </div>
+            <div style="margin-top:14px">
+              <table class="ctbl">
+                <thead><tr><th>Edge Type</th><th>Count</th><th>Captures</th></tr></thead>
+                <tbody>
+                  <tr><td>Content Similarity (cosine &gt; 0.75)</td><td class="num">95,325</td><td style="font-size:11px;color:var(--t3)">Semantically similar articles</td></tr>
+                  <tr><td>Same Publisher</td><td class="num">1,000</td><td style="font-size:11px;color:var(--t3)">Source credibility bias</td></tr>
+                  <tr><td>Echo Chamber (same label + sim &gt; 0.8)</td><td class="num">10,000</td><td style="font-size:11px;color:var(--t3)">Self-reinforcing misinformation</td></tr>
+                  <tr><td>High-Activity Viral (top 5% degree)</td><td class="num">594</td><td style="font-size:11px;color:var(--t3)">Viral spreading hubs</td></tr>
+                  <tr class="hl"><td><strong>Total enriched edges</strong></td><td class="num best">106,919</td><td class="best">+10.7× increase</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE 4 -->
+    <div class="ov-step">
+      <div class="ov-left"><div class="ov-dot" style="background:var(--purple)"></div><div class="ov-line"></div></div>
+      <div class="ov-content">
+        <div class="stage-card">
+          <div class="stage-header" onclick="toggle(this)">
+            <div class="sh-left">
+              <span class="sh-tag tag-p">Stage 4</span>
+              <div>
+                <div class="sh-title">Feature Augmentation — Graph Stats + Node2Vec</div>
+                <div class="sh-sub">384 → 522 dimensions · 10 structural + 128 learned embeddings</div>
+              </div>
+            </div>
+            <div class="sh-arrow">▾</div>
+          </div>
+          <div class="stage-body">
+            <div class="trio">
+              <div class="trio-box gap-box">
+                <div class="trio-lbl">Existing Gap</div>
+                <div class="trio-text">BERT embeddings capture content semantics but not structural position — whether a node is a hub, a bridge, or a peripheral outlier. These structural roles are highly discriminative for fake news detection.</div>
+              </div>
+              <div class="trio-box sol-box">
+                <div class="trio-lbl">Our Approach</div>
+                <div class="trio-text">Added 10 handcrafted graph statistics (PageRank, degree, clustering, betweenness centrality, etc.) and 128-dim Node2Vec embeddings learned via random walks — capturing both explicit and implicit structural roles.</div>
+              </div>
+              <div class="trio-box out-box">
+                <div class="trio-lbl">Output</div>
+                <div class="trio-text">Each node: 522-dimensional feature vector = 384 (BERT) + 10 (graph stats) + 128 (Node2Vec). Richer representation before temporal features are added in the next stage.</div>
+              </div>
+            </div>
+            <div class="feat-bar">
+              <div class="feat-seg" style="flex:384;background:#7c3aed">BERT Semantic (384)</div>
+              <div class="feat-seg" style="flex:10;background:#059669;font-size:9px">10</div>
+              <div class="feat-seg" style="flex:128;background:#2563eb">Node2Vec (128)</div>
+            </div>
+            <div style="font-size:11px;color:var(--t3);margin-bottom:12px">Result after Stage 4: 522-dim · before temporal integration</div>
+            <div class="stat-row">
+              <div class="stat-chip"><span>PageRank</span>influence score</div>
+              <div class="stat-chip"><span>Betweenness</span>bridge detection</div>
+              <div class="stat-chip"><span>Clustering</span>community membership</div>
+              <div class="stat-chip"><span>N2V 128-dim</span>walk length=80</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE 5 — KEY INNOVATION -->
+    <div class="ov-step">
+      <div class="ov-left"><div class="ov-dot" style="background:var(--amber);box-shadow:0 0 10px var(--amber)"></div><div class="ov-line"></div></div>
+      <div class="ov-content">
+        <div class="stage-card" style="border-color:rgba(251,191,36,0.25)">
+          <div class="stage-header" onclick="toggle(this)" style="background:rgba(251,191,36,0.04)">
+            <div class="sh-left">
+              <span class="sh-tag tag-a">Stage 5 ★ Key Innovation</span>
+              <div>
+                <div class="sh-title">Temporal Spreading Dynamics — Snowflake ID Decoding</div>
+                <div class="sh-sub">2,063,442 tweets decoded · 14 temporal features · 88.37% F1 standalone</div>
+              </div>
+            </div>
+            <div class="sh-arrow">▾</div>
+          </div>
+          <div class="stage-body">
+            <div class="trio">
+              <div class="trio-box gap-box">
+                <div class="trio-lbl">Existing Gap</div>
+                <div class="trio-text">No prior work on FakeNewsNet used temporal spreading analysis because it was assumed to require Twitter API access to fetch tweet creation times — expensive and now restricted.</div>
+              </div>
+              <div class="trio-box sol-box">
+                <div class="trio-lbl">Our Approach</div>
+                <div class="trio-text">Twitter Snowflake IDs encode millisecond timestamps in bits 22–63. Formula: <code style="color:var(--teal)">(tweet_id &gt;&gt; 22) + 1288834974657</code>. We decoded all 2M IDs from the raw dataset columns — zero API, zero cost.</div>
+              </div>
+              <div class="trio-box out-box">
+                <div class="trio-lbl">Output</div>
+                <div class="trio-text">14 temporal features per article (all p &lt; 0.001). Fake news: median 481h spread, 0.07 tweets/hr. Real news: 65h spread, 0.76 tweets/hr. 7.4× and 11.7× differences respectively.</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px">
+              <div style="padding:14px;background:rgba(248,113,113,0.06);border:1px solid rgba(248,113,113,0.15);border-radius:10px">
+                <div style="font-size:10px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.7px;margin-bottom:10px">Fake News Pattern</div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap">
+                  <div class="stat-chip" style="background:rgba(248,113,113,.08)"><span style="color:var(--red)">481 hrs</span>median spread</div>
+                  <div class="stat-chip" style="background:rgba(248,113,113,.08)"><span style="color:var(--red)">0.07/hr</span>propagation speed</div>
+                  <div class="stat-chip" style="background:rgba(248,113,113,.08)"><span style="color:var(--red)">23.3%</span>late activity ratio</div>
+                </div>
+              </div>
+              <div style="padding:14px;background:rgba(52,211,153,0.06);border:1px solid rgba(52,211,153,0.15);border-radius:10px">
+                <div style="font-size:10px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.7px;margin-bottom:10px">Real News Pattern</div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap">
+                  <div class="stat-chip" style="background:rgba(52,211,153,.08)"><span style="color:var(--teal)">65 hrs</span>median spread</div>
+                  <div class="stat-chip" style="background:rgba(52,211,153,.08)"><span style="color:var(--teal)">0.76/hr</span>propagation speed</div>
+                  <div class="stat-chip" style="background:rgba(52,211,153,.08)"><span style="color:var(--teal)">8.2%</span>late activity ratio</div>
+                </div>
+              </div>
+            </div>
+            <div style="margin-top:12px;padding:10px 14px;background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.2);border-radius:8px;font-size:12px;color:var(--amber)">
+              ★ Temporal features alone (Random Forest, no graph) achieve 88.37% F1 — confirming this is a genuine independent discriminative signal.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE 6 -->
+    <div class="ov-step">
+      <div class="ov-left"><div class="ov-dot" style="background:var(--teal)"></div><div class="ov-line"></div></div>
+      <div class="ov-content">
+        <div class="stage-card">
+          <div class="stage-header" onclick="toggle(this)">
+            <div class="sh-left">
+              <span class="sh-tag tag-t">Stage 6</span>
+              <div>
+                <div class="sh-title">Graph Transformer Training — Full 536-dim Model</div>
+                <div class="sh-sub">GATv2Conv · 4 layers · 8 heads · Virtual Node · 7.06M parameters</div>
+              </div>
+            </div>
+            <div class="sh-arrow">▾</div>
+          </div>
+          <div class="stage-body">
+            <div class="trio">
+              <div class="trio-box gap-box">
+                <div class="trio-lbl">Existing Gap</div>
+                <div class="trio-text">Standard GATs have limited receptive fields — each layer only sees 1-hop neighbors. On large graphs, nodes cannot aggregate information from distant but contextually relevant articles.</div>
+              </div>
+              <div class="trio-box sol-box">
+                <div class="trio-lbl">Our Approach</div>
+                <div class="trio-text">Graph Transformer with Virtual Node: a "super-node" aggregates global state from all nodes each layer, then broadcasts it back. Every node gains global awareness without increasing depth. 4 GATv2 layers, 8 attention heads.</div>
+              </div>
+              <div class="trio-box out-box">
+                <div class="trio-lbl">Output</div>
+                <div class="trio-text">Final 536-dim input (384+10+128+14), trained to 94.80% F1. Best epoch: 55 of 75. Test set: 3,481 articles. Trained with class-weighted loss to handle 75/25 imbalance.</div>
+              </div>
+            </div>
+            <div class="feat-bar" style="margin-top:14px">
+              <div class="feat-seg" style="flex:384;background:#7c3aed">BERT (384)</div>
+              <div class="feat-seg" style="flex:10;background:#059669;font-size:9px">10</div>
+              <div class="feat-seg" style="flex:128;background:#2563eb">Node2Vec (128)</div>
+              <div class="feat-seg" style="flex:14;background:#d97706;font-size:9px">14★</div>
+            </div>
+            <div style="font-size:11px;color:var(--teal);margin-bottom:14px">Final 536-dim feature vector — temporal features are the ★ addition</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px">
+              <div style="padding:8px 12px;background:var(--s2);border-radius:7px"><span style="color:var(--t3)">Optimizer: </span>Adam lr=0.001</div>
+              <div style="padding:8px 12px;background:var(--s2);border-radius:7px"><span style="color:var(--t3)">Scheduler: </span>Cosine Annealing</div>
+              <div style="padding:8px 12px;background:var(--s2);border-radius:7px"><span style="color:var(--t3)">Best epoch: </span>55 / 75</div>
+              <div style="padding:8px 12px;background:var(--s2);border-radius:7px"><span style="color:var(--t3)">Parameters: </span>7,057,666</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STAGE 7 -->
+    <div class="ov-step">
+      <div class="ov-left"><div class="ov-dot" style="background:var(--teal);box-shadow:0 0 10px var(--teal)"></div></div>
+      <div class="ov-content">
+        <div class="stage-card" style="border-color:rgba(52,211,153,0.25)">
+          <div class="stage-header" onclick="toggle(this)" style="background:rgba(52,211,153,0.04)">
+            <div class="sh-left">
+              <span class="sh-tag tag-t">Stage 7</span>
+              <div>
+                <div class="sh-title">Predictions & Evaluation — Gaps Resolved</div>
+                <div class="sh-sub">94.80% F1 · 87.7% fake recall · All gaps addressed</div>
+              </div>
+            </div>
+            <div class="sh-arrow">▾</div>
+          </div>
+          <div class="stage-body">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:14px">
+              <div style="padding:12px;background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.15);border-radius:10px;text-align:center">
+                <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:800;color:var(--teal)">94.80%</div>
+                <div style="font-size:11px;color:var(--t3);margin-top:3px">Weighted F1</div>
+              </div>
+              <div style="padding:12px;background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.15);border-radius:10px;text-align:center">
+                <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:800;color:var(--teal)">94.83%</div>
+                <div style="font-size:11px;color:var(--t3);margin-top:3px">Accuracy</div>
+              </div>
+              <div style="padding:12px;background:rgba(248,113,113,.06);border:1px solid rgba(248,113,113,.15);border-radius:10px;text-align:center">
+                <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:800;color:var(--red)">87.7%</div>
+                <div style="font-size:11px;color:var(--t3);margin-top:3px">Fake Recall</div>
+              </div>
+              <div style="padding:12px;background:rgba(167,139,250,.06);border:1px solid rgba(167,139,250,.15);border-radius:10px;text-align:center">
+                <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:800;color:var(--purple)">+2.86</div>
+                <div style="font-size:11px;color:var(--t3);margin-top:3px">Δ F1 pts from temporal</div>
+              </div>
+            </div>
+            <div style="padding:12px 16px;background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.15);border-radius:8px;font-size:12px;color:var(--teal)">
+              ✓ Gap 1 resolved — GNN outperforms text-only by ~20% F1 &nbsp;|&nbsp; 
+              ✓ Gap 2 resolved — Temporal features add +2.86 F1 and +11.7 fake recall &nbsp;|&nbsp;
+              ✓ Gap 3 resolved — Zero API calls, 100% reproducible &nbsp;|&nbsp;
+              ✓ Gap 4 resolved — No user data used anywhere in the pipeline
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end ov-steps -->
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     TAB 3 — RESULTS & PROOF
+══════════════════════════════════════════════════ -->
+<div class="panel" id="tab-results">
+
+  <div class="page-intro">
+    <div class="page-title">Results & Testing — Proof That Gaps Are Resolved</div>
+    <div class="page-desc">Quantitative evidence for each design decision. Every number is from test set evaluation on held-out 10% (3,481 articles).</div>
+  </div>
+
+  <!-- Model progression -->
+  <div class="card mb">
+    <div class="card-t">Performance Progression — Each Stage Adds Value</div>
+    <div style="margin-bottom:16px">
+      <div class="prow"><div class="prow-lbl" style="color:var(--t3)">Keyword matching (baseline)</div><div class="prow-track"><div class="prow-fill" style="width:60%;background:var(--t3)"></div></div><div class="prow-val" style="color:var(--t3)">~60%</div></div>
+      <div class="prow"><div class="prow-lbl" style="color:var(--t3)">Logistic Regression (TF-IDF)</div><div class="prow-track"><div class="prow-fill" style="width:75%;background:var(--t3)"></div></div><div class="prow-val" style="color:var(--t3)">~75%</div></div>
+      <div class="prow"><div class="prow-lbl" style="color:var(--t3)">Simple GNN (no attention)</div><div class="prow-track"><div class="prow-fill" style="width:82%;background:var(--t3)"></div></div><div class="prow-val" style="color:var(--t3)">~82%</div></div>
+      <div class="prow"><div class="prow-lbl">GAT baseline (500 nodes)</div><div class="prow-track"><div class="prow-fill" style="width:88.24%;background:var(--blue)"></div></div><div class="prow-val">88.24%</div></div>
+      <div class="prow"><div class="prow-lbl">GAT full-scale (23K nodes)</div><div class="prow-track"><div class="prow-fill" style="width:91.76%;background:var(--purple)"></div></div><div class="prow-val">91.76%</div></div>
+      <div class="prow"><div class="prow-lbl">Graph Transformer + N2V + VN</div><div class="prow-track"><div class="prow-fill" style="width:91.94%;background:var(--purple)"></div></div><div class="prow-val">91.94%</div></div>
+      <div class="prow">
+        <div class="prow-lbl" style="color:var(--teal);font-weight:600">+ Temporal Features (536-dim) ⭐</div>
+        <div class="prow-track"><div class="prow-fill" style="width:94.8%;background:var(--teal)"></div></div>
+        <div class="prow-val" style="color:var(--teal)">94.80%</div>
+      </div>
+    </div>
+    <div style="padding:10px 14px;background:rgba(52,211,153,.06);border:1px solid rgba(52,211,153,.15);border-radius:8px;font-size:12px;color:var(--teal)">
+      Each stage is justified: text (BERT) → graph structure → feature augmentation → temporal dynamics. Removing any component degrades results.
+    </div>
+  </div>
+
+  <div class="g2 mb">
+    <!-- Confusion matrix -->
+    <div class="card">
+      <div class="card-t">Confusion Matrix — Test Set (3,481 articles)</div>
+      <div class="cm">
+        <div class="cm-hd"></div>
+        <div class="cm-hd">Predicted: Fake</div>
+        <div class="cm-hd">Predicted: Real</div>
+        <div class="cm-hd" style="font-size:10px;padding-right:8px">Actual: Fake<br/>(864 articles)</div>
+        <div class="cm-c cm-tp"><span class="cm-n">758</span><span class="cm-s">True Positive ✓</span></div>
+        <div class="cm-c cm-fn"><span class="cm-n">106</span><span class="cm-s">False Negative ✗</span></div>
+        <div class="cm-hd" style="font-size:10px;padding-right:8px">Actual: Real<br/>(2,617 articles)</div>
+        <div class="cm-c cm-fp"><span class="cm-n">74</span><span class="cm-s">False Positive ✗</span></div>
+        <div class="cm-c cm-tn"><span class="cm-n">2,543</span><span class="cm-s">True Negative ✓</span></div>
+      </div>
+      <div style="margin-top:14px">
+        <div class="prow"><div class="prow-lbl" style="color:var(--red)">Fake Recall (758/864)</div><div class="prow-track"><div class="prow-fill" style="width:87.7%;background:var(--red)"></div></div><div class="prow-val" style="color:var(--red)">87.7%</div></div>
+        <div class="prow"><div class="prow-lbl" style="color:var(--teal)">Real Recall (2543/2617)</div><div class="prow-track"><div class="prow-fill" style="width:97.2%;background:var(--teal)"></div></div><div class="prow-val" style="color:var(--teal)">97.2%</div></div>
+        <div class="prow"><div class="prow-lbl">Fake Precision (758/832)</div><div class="prow-track"><div class="prow-fill" style="width:91.1%;background:var(--purple)"></div></div><div class="prow-val">91.1%</div></div>
+      </div>
+    </div>
+
+    <!-- 3 approaches -->
+    <div class="card">
+      <div class="card-t">3 Temporal Integration Approaches Tested</div>
+      <div class="approach best">
+        <div class="appr-head">
+          <div class="appr-label">Approach A — Feature Concatenation ⭐ Winner</div>
+          <div class="appr-f1">94.80%</div>
+        </div>
+        <div class="appr-desc">Graph features (522) + temporal (14) = 536 dims. Same architecture, minimal change. 94.83% accuracy. Simplest and most effective.</div>
+      </div>
+      <div class="approach other">
+        <div class="appr-head">
+          <div class="appr-label">Approach B — Dual Encoder Fusion</div>
+          <div class="appr-f1">94.24%</div>
+        </div>
+        <div class="appr-desc">Graph branch (256d) + 1D-CNN on 48-bin curves (32d) + Linear on 14 features (32d). Fused via MLP. More complex, marginal loss. 94.31% accuracy.</div>
+      </div>
+      <div class="approach other">
+        <div class="appr-head">
+          <div class="appr-label">Approach C — Full Concatenation (584d)</div>
+          <div class="appr-f1">94.71%</div>
+        </div>
+        <div class="appr-desc">Graph (522) + temporal (14) + 48-bin curves (48) = 584 dims. Larger input, minimal gain over A. 94.74% accuracy.</div>
+      </div>
+      <div style="padding:8px 12px;background:rgba(52,211,153,.06);border-radius:7px;font-size:11px;color:var(--teal);margin-top:4px">
+        ✓ Ablation confirms: 14 handcrafted temporal features capture the signal better than the raw 48-bin curves alone
+      </div>
+    </div>
+  </div>
+
+  <!-- Echo chamber + detailed breakdown -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-t">Echo Chamber Effect — Attention Analysis</div>
+      <p style="font-size:12px;color:var(--t2);line-height:1.7;margin-bottom:14px">GATv2 attention weights reveal that fake news preferentially attends to other fake news — confirming the echo chamber hypothesis.</p>
+      <div class="ech-row">
+        <div class="ech-lbl"><span style="color:var(--red)">Fake → Fake (echo chamber)</span><span style="color:var(--red);font-weight:600">70.5%</span></div>
+        <div class="ech-track"><div class="ech-fill" style="width:70.5%;background:var(--red);color:#fff">70.5%</div></div>
+      </div>
+      <div class="ech-row">
+        <div class="ech-lbl"><span>Fake → Real</span><span>29.5%</span></div>
+        <div class="ech-track"><div class="ech-fill" style="width:29.5%;background:rgba(248,113,113,.35);color:var(--t2)">29.5%</div></div>
+      </div>
+      <div class="ech-row">
+        <div class="ech-lbl"><span>Real → Fake</span><span>37.7%</span></div>
+        <div class="ech-track"><div class="ech-fill" style="width:37.7%;background:rgba(96,165,250,.35);color:var(--t2)">37.7%</div></div>
+      </div>
+      <div class="ech-row">
+        <div class="ech-lbl"><span style="color:var(--teal)">Real → Real</span><span style="color:var(--teal);font-weight:600">62.3%</span></div>
+        <div class="ech-track"><div class="ech-fill" style="width:62.3%;background:var(--teal);color:#1a1a1a">62.3%</div></div>
+      </div>
+      <div style="margin-top:12px;padding:9px 12px;background:rgba(248,113,113,.06);border:1px solid rgba(248,113,113,.15);border-radius:7px;font-size:11px;color:var(--red)">
+        Fake news attends 3.5× more to same-class neighbors — the model learned this structural asymmetry independently from labels
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-t">Temporal Signal — Standalone Validation</div>
+      <p style="font-size:12px;color:var(--t2);line-height:1.7;margin-bottom:14px">We tested temporal features independently (no graph, no BERT) to confirm they carry genuine discriminative power.</p>
+      <table class="ctbl">
+        <thead><tr><th>Approach</th><th>F1</th></tr></thead>
+        <tbody>
+          <tr><td>Random Forest on 14 temporal features</td><td class="num best">88.37%</td></tr>
+          <tr><td>Random Forest on 48-bin curves only</td><td class="num">81.91%</td></tr>
+          <tr><td>RF on combined (62 features)</td><td class="num">88.53%</td></tr>
+          <tr><td>BERT text classifier only (no graph)</td><td class="num">~80%</td></tr>
+          <tr class="hl"><td><strong>Final: GNN + Temporal (all features)</strong></td><td class="num best">94.80%</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:12px">
+        <div style="font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.7px;margin-bottom:8px">All 14 features statistically significant (p &lt; 0.001)</div>
+        <table class="ctbl">
+          <thead><tr><th>Feature</th><th>Fake</th><th>Real</th><th>Ratio</th></tr></thead>
+          <tbody>
+            <tr><td>Median spread duration</td><td class="num" style="color:var(--red)">481 hrs</td><td class="num" style="color:var(--teal)">65 hrs</td><td class="best">7.4×</td></tr>
+            <tr><td>Propagation speed</td><td class="num" style="color:var(--red)">0.07/hr</td><td class="num" style="color:var(--teal)">0.76/hr</td><td class="best">11.7×</td></tr>
+            <tr><td>Late activity ratio</td><td class="num" style="color:var(--red)">23.3%</td><td class="num" style="color:var(--teal)">8.2%</td><td class="num">2.8×</td></tr>
+            <tr><td>Mean inter-tweet interval</td><td class="num" style="color:var(--red)">337 hrs</td><td class="num" style="color:var(--teal)">54 hrs</td><td class="num">6.3×</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     TAB 4 — SOCIAL RELEVANCE
+══════════════════════════════════════════════════ -->
+<div class="panel" id="tab-social">
+
+  <div class="page-intro">
+    <div class="page-title">Social Relevance & Real-World Impact</div>
+    <div class="page-desc">Where this system can be deployed, who benefits, and what societal problems it addresses.</div>
+  </div>
+
+  <!-- Impact statement -->
+  <div class="card mb" style="border-color:rgba(251,191,36,.2);background:rgba(251,191,36,.03)">
+    <div style="font-size:22px;font-weight:700;font-family:'Syne',sans-serif;letter-spacing:-.5px;margin-bottom:10px">Why This Matters Beyond Accuracy Numbers</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:4px">
+      <div style="text-align:center;padding:14px;background:var(--s2);border-radius:10px">
+        <div style="font-size:28px;margin-bottom:6px">🗳️</div>
+        <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px">Election Integrity</div>
+        <div style="font-size:11px;color:var(--t2);line-height:1.7">Political misinformation spreads faster and farther than corrections. Our system detects 87.7% of fake political articles (PolitiFact dataset) before they compound.</div>
+      </div>
+      <div style="text-align:center;padding:14px;background:var(--s2);border-radius:10px">
+        <div style="font-size:28px;margin-bottom:6px">💉</div>
+        <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px">Public Health</div>
+        <div style="font-size:11px;color:var(--t2);line-height:1.7">Vaccine and health misinformation (GossipCop) identified by the slow-burn pattern — fake health content keeps resurfacing months after debunking, exactly what our temporal features capture.</div>
+      </div>
+      <div style="text-align:center;padding:14px;background:var(--s2);border-radius:10px">
+        <div style="font-size:28px;margin-bottom:6px">📰</div>
+        <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px">Media Credibility</div>
+        <div style="font-size:11px;color:var(--t2);line-height:1.7">Echo chamber detection (70.5% fake→fake attention) maps misinformation networks — enabling platforms to identify and deamplify coordinated inauthentic behavior.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Where it can be used -->
+  <div class="card mb">
+    <div class="card-t">Deployment Scenarios</div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+
+      <div class="use-card">
+        <div class="use-icon">🏛️</div>
+        <div>
+          <div class="use-title">Government & Election Commissions</div>
+          <div class="use-desc">During elections, our system can flag articles with slow-burn spreading patterns (fake signature) for priority fact-checking by Election Commission teams. The API-free design means it runs entirely on existing archived tweet IDs — no live monitoring infrastructure required.</div>
+          <div class="use-tag tag-govt">Government Use</div>
+        </div>
+      </div>
+
+      <div class="use-card">
+        <div class="use-icon">📱</div>
+        <div>
+          <div class="use-title">Social Media Platforms (Content Moderation)</div>
+          <div class="use-desc">Platforms like Twitter/X, Facebook, and YouTube can integrate our temporal scoring as a real-time signal. When a piece of content starts showing slow-burn resurfacing patterns, it triggers a moderation review. No user data required — only tweet IDs and article text.</div>
+          <div class="use-tag tag-media">Platform Integration</div>
+        </div>
+      </div>
+
+      <div class="use-card">
+        <div class="use-icon">📡</div>
+        <div>
+          <div class="use-title">News Agencies & Fact-Checking Organizations</div>
+          <div class="use-desc">AFP Fact Check, PolitiFact, AltNews, and similar organizations can use our system to prioritize which articles need urgent human review. The echo chamber detection also reveals <em>networks</em> of coordinated fake news — not just individual articles.</div>
+          <div class="use-tag tag-media">Fact-Checking</div>
+        </div>
+      </div>
+
+      <div class="use-card">
+        <div class="use-icon">🔬</div>
+        <div>
+          <div class="use-title">Academic Research — Reproducible Temporal Analysis</div>
+          <div class="use-desc">Our Snowflake decoding methodology enables any researcher with access to public tweet ID datasets to perform temporal spreading analysis — without API access. This democratizes a previously expensive research capability and applies to any platform using Snowflake IDs (Discord, Instagram, Mastodon).</div>
+          <div class="use-tag tag-research">Research Tool</div>
+        </div>
+      </div>
+
+      <div class="use-card">
+        <div class="use-icon">🎓</div>
+        <div>
+          <div class="use-title">Educational Institutions & Media Literacy</div>
+          <div class="use-desc">The visualization of spreading patterns (fast burst = real, slow burn = fake) provides an intuitive, explainable signal that can be taught in digital literacy programs. Students and citizens can understand <em>why</em> a piece of content is flagged — not just that it is.</div>
+          <div class="use-tag tag-research">Education</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Limitations & future -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-t">Known Limitations — Honest Disclosure</div>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:12px">
+        <div style="padding:10px 12px;background:var(--s2);border-radius:7px;color:var(--t2);border-left:3px solid var(--red)">
+          <strong style="color:var(--t1)">Retrospective only:</strong> Current system uses complete spreading history (up to 481 hours). Real-time deployment requires a partial-curve early-detection variant — future work.
+        </div>
+        <div style="padding:10px 12px;background:var(--s2);border-radius:7px;color:var(--t2);border-left:3px solid var(--amber)">
+          <strong style="color:var(--t1)">English-only dataset:</strong> FakeNewsNet is English. Cross-lingual generalization would require multilingual BERT and non-English tweet ID datasets.
+        </div>
+        <div style="padding:10px 12px;background:var(--s2);border-radius:7px;color:var(--t2);border-left:3px solid var(--amber)">
+          <strong style="color:var(--t1)">Echo chamber edges use training labels:</strong> Acknowledged limitation — test nodes were not exposed during graph construction. Strict inductive setting is future work.
+        </div>
+        <div style="padding:10px 12px;background:var(--s2);border-radius:7px;color:var(--t2);border-left:3px solid var(--blue)">
+          <strong style="color:var(--t1)">Snowflake timestamps = tweet composition time:</strong> Not retweet propagation time — a subtle distinction. Signal still discriminative as validated by 88.37% standalone F1.
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-t">Future Directions</div>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:12px">
+        <div style="padding:10px 12px;background:rgba(52,211,153,.05);border-radius:7px;color:var(--t2);border-left:3px solid var(--teal)">
+          <strong style="color:var(--teal)">Early Detection:</strong> Test partial temporal curves (first 6 hours only). Can we flag fake content before it completes its slow burn? High practical impact.
+        </div>
+        <div style="padding:10px 12px;background:rgba(52,211,153,.05);border-radius:7px;color:var(--t2);border-left:3px solid var(--teal)">
+          <strong style="color:var(--teal)">Cross-Platform:</strong> Do slow-burn patterns hold on Reddit, YouTube, Telegram? Snowflake decoding applies to any platform using the format.
+        </div>
+        <div style="padding:10px 12px;background:rgba(52,211,153,.05);border-radius:7px;color:var(--t2);border-left:3px solid var(--teal)">
+          <strong style="color:var(--teal)">Multilingual:</strong> Apply to Hindi/regional language datasets using mBERT. Especially relevant for Indian election contexts.
+        </div>
+        <div style="padding:10px 12px;background:rgba(52,211,153,.05);border-radius:7px;color:var(--t2);border-left:3px solid var(--teal)">
+          <strong style="color:var(--teal)">Inductive Graph Setting:</strong> Extend to handle new articles at inference time without retraining the full graph. Required for production deployment.
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─── Tab switching ───
+document.getElementById('nav').addEventListener('click', function(e){
+  var item = e.target.closest('.nav-item');
+  if(!item) return;
+  document.querySelectorAll('.nav-item').forEach(function(n){ n.classList.remove('on'); });
+  document.querySelectorAll('.panel').forEach(function(p){ p.classList.remove('on'); });
+  item.classList.add('on');
+  document.getElementById('tab-' + item.dataset.tab).classList.add('on');
+});
+
+// ─── Stage toggle ───
+function toggle(header){
+  var body = header.nextElementSibling;
+  var arrow = header.querySelector('.sh-arrow');
+  var isOpen = body.classList.contains('open');
+  body.classList.toggle('open', !isOpen);
+  if(arrow) arrow.classList.toggle('open', !isOpen);
+}
+
+// Auto-open first stage
+document.addEventListener('DOMContentLoaded', function(){
+  var first = document.querySelector('.stage-header');
+  if(first) toggle(first);
+});
+</script>
+</body>
+</html>

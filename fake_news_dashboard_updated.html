@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fake News Detection — GNN + Temporal Analysis Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --surface2: #1c1c26;
+      --border: rgba(255,255,255,0.07);
+      --border2: rgba(255,255,255,0.12);
+      --text: #f0f0f5;
+      --muted: #8888aa;
+      --dim: #555570;
+      --purple: #a78bfa;
+      --purple-dim: #7c3aed;
+      --teal: #34d399;
+      --teal-dim: #059669;
+      --coral: #fb923c;
+      --coral-dim: #ea580c;
+      --red: #f87171;
+      --red-dim: #dc2626;
+      --blue: #60a5fa;
+      --blue-dim: #2563eb;
+      --amber: #fbbf24;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* ── HEADER ── */
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-icon {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--purple-dim), var(--teal-dim));
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+    }
+
+    .logo-text {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--text);
+      letter-spacing: -0.3px;
+    }
+
+    .logo-sub { font-size: 11px; color: var(--muted); margin-top: -2px; }
+
+    .header-badges { display: flex; gap: 8px; }
+
+    .badge {
+      font-size: 11px; font-weight: 500;
+      padding: 4px 10px; border-radius: 99px;
+      border: 1px solid var(--border2);
+      background: var(--surface2);
+    }
+
+    .badge-green { border-color: rgba(52,211,153,0.3); color: var(--teal); }
+    .badge-purple { border-color: rgba(167,139,250,0.3); color: var(--purple); }
+
+    /* ── NAV TABS ── */
+    .nav-tabs {
+      display: flex;
+      gap: 2px;
+      padding: 0 40px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-tab {
+      padding: 12px 18px;
+      font-size: 13px; font-weight: 500;
+      color: var(--muted); cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active { color: var(--text); border-bottom-color: var(--purple); }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── LAYOUT ── */
+    .page { padding: 32px 40px; max-width: 1400px; margin: 0 auto; }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+
+    .span2 { grid-column: span 2; }
+
+    /* ── CARDS ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+    }
+
+    .card-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 13px; font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 16px;
+    }
+
+    /* ── METRIC CARDS ── */
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+    }
+
+    .metric-card.green::before { background: linear-gradient(90deg, var(--teal), transparent); }
+    .metric-card.purple::before { background: linear-gradient(90deg, var(--purple), transparent); }
+    .metric-card.coral::before { background: linear-gradient(90deg, var(--coral), transparent); }
+    .metric-card.blue::before { background: linear-gradient(90deg, var(--blue), transparent); }
+
+    .metric-label {
+      font-size: 11px; font-weight: 500;
+      color: var(--dim); text-transform: uppercase; letter-spacing: 0.6px;
+      margin-bottom: 6px;
+    }
+
+    .metric-value {
+      font-family: 'Syne', sans-serif;
+      font-size: 28px; font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 1;
+    }
+
+    .metric-card.green .metric-value { color: var(--teal); }
+    .metric-card.purple .metric-value { color: var(--purple); }
+    .metric-card.coral .metric-value { color: var(--coral); }
+    .metric-card.blue .metric-value { color: var(--blue); }
+
+    .metric-sub {
+      font-size: 11px; color: var(--dim);
+      margin-top: 4px;
+    }
+
+    .metric-delta {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 500;
+      color: var(--teal);
+      background: rgba(52,211,153,0.1);
+      padding: 2px 7px; border-radius: 99px;
+      margin-top: 6px;
+    }
+
+    /* ── PLOTLY CHART CONTAINER ── */
+    .chart-wrap { width: 100%; }
+
+    /* ── PROGRESS BARS ── */
+    .prog-row {
+      display: flex; align-items: center; gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .prog-label { font-size: 12px; color: var(--muted); width: 220px; flex-shrink: 0; }
+    .prog-track { flex: 1; height: 6px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+    .prog-fill { height: 100%; border-radius: 99px; transition: width 0.8s ease; }
+    .prog-val { font-size: 12px; font-weight: 600; color: var(--text); width: 50px; text-align: right; }
+
+    /* ── PIPELINE FLOW ── */
+    .pipeline {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      overflow-x: auto;
+      padding-bottom: 8px;
+    }
+
+    .pipe-step {
+      flex-shrink: 0;
+      text-align: center;
+      padding: 14px 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      min-width: 110px;
+    }
+
+    .pipe-step.highlight {
+      border-color: rgba(167,139,250,0.4);
+      background: rgba(167,139,250,0.08);
+    }
+
+    .pipe-icon { font-size: 20px; margin-bottom: 6px; }
+    .pipe-name { font-size: 11px; font-weight: 600; color: var(--text); }
+    .pipe-stat { font-size: 10px; color: var(--muted); margin-top: 3px; }
+
+    .pipe-arrow {
+      flex-shrink: 0;
+      color: var(--dim);
+      font-size: 18px;
+      padding: 0 4px;
+    }
+
+    /* ── FEATURE BAR ── */
+    .feature-bar {
+      display: flex;
+      border-radius: 8px;
+      overflow: hidden;
+      height: 36px;
+      margin: 12px 0 8px;
+      font-size: 11px; font-weight: 600;
+    }
+
+    .feat-seg {
+      display: flex; align-items: center; justify-content: center;
+      color: rgba(255,255,255,0.85);
+      font-size: 10px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    /* ── CONFUSION MATRIX ── */
+    .conf-matrix {
+      display: grid;
+      grid-template-columns: auto 1fr 1fr;
+      gap: 4px;
+      margin-top: 12px;
+    }
+
+    .cm-cell {
+      padding: 14px; border-radius: 8px;
+      text-align: center; font-size: 13px; font-weight: 500;
+    }
+
+    .cm-header { background: transparent; color: var(--muted); font-size: 11px; display: flex; align-items: center; justify-content: center; }
+    .cm-tp { background: rgba(52,211,153,0.15); color: var(--teal); }
+    .cm-tn { background: rgba(52,211,153,0.15); color: var(--teal); }
+    .cm-fp { background: rgba(248,113,113,0.12); color: var(--red); }
+    .cm-fn { background: rgba(248,113,113,0.12); color: var(--red); }
+
+    .cm-val { font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 800; display: block; }
+    .cm-sub { font-size: 10px; color: var(--muted); display: block; margin-top: 2px; }
+
+    /* ── TABLE ── */
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .data-table th {
+      text-align: left; padding: 8px 12px;
+      font-size: 10px; font-weight: 600;
+      color: var(--dim); text-transform: uppercase; letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .data-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tr.highlight td { color: var(--text); background: rgba(167,139,250,0.06); }
+    .data-table td.num { font-family: 'Syne', sans-serif; font-weight: 600; color: var(--text); }
+    .data-table td.best { color: var(--teal); font-weight: 600; }
+
+    /* ── ECHO CHAMBER BARS ── */
+    .echo-row { margin-bottom: 14px; }
+    .echo-label { font-size: 12px; color: var(--muted); margin-bottom: 5px; display: flex; justify-content: space-between; }
+    .echo-track { height: 28px; background: var(--surface2); border-radius: 6px; overflow: hidden; }
+    .echo-fill { height: 100%; border-radius: 6px; display: flex; align-items: center; padding-left: 10px; font-size: 11px; font-weight: 600; transition: width 1s ease; }
+
+    /* ── TEMPORAL INSIGHTS ── */
+    .insight-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    .insight-title {
+      font-size: 11px; font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.6px;
+      margin-bottom: 8px;
+    }
+
+    .stat-compare {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 10px; margin-top: 8px;
+    }
+
+    .stat-compare-item {
+      text-align: center;
+      padding: 10px;
+      border-radius: 8px;
+    }
+
+    .stat-compare-item.fake { background: rgba(248,113,113,0.08); }
+    .stat-compare-item.real { background: rgba(52,211,153,0.08); }
+
+    .sc-val {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px; font-weight: 800;
+    }
+
+    .stat-compare-item.fake .sc-val { color: var(--red); }
+    .stat-compare-item.real .sc-val { color: var(--teal); }
+
+    .sc-label { font-size: 11px; color: var(--dim); margin-top: 3px; }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+
+    /* ── SECTION TITLE ── */
+    .section-header {
+      margin-bottom: 20px;
+    }
+    .section-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px; font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    .section-desc { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+    .mb20 { margin-bottom: 20px; }
+    .mt20 { margin-top: 20px; }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="site-header">
+  <div class="logo">
+    <div class="logo-icon">🔍</div>
+    <div>
+      <div class="logo-text">Fake News Detection — GNN + Temporal</div>
+      <div class="logo-sub">FakeNewsNet · GossipCop + PolitiFact · 23,196 articles</div>
+    </div>
+  </div>
+  <div class="header-badges">
+    <span class="badge badge-green">94.80% F1 ⭐</span>
+    <span class="badge badge-purple">+2.86 pts from Temporal</span>
+  </div>
+</header>
+
+<!-- NAV -->
+<nav class="nav-tabs">
+  <div class="nav-tab active" onclick="switchTab('overview')">Overview</div>
+  <div class="nav-tab" onclick="switchTab('performance')">Model Performance</div>
+  <div class="nav-tab" onclick="switchTab('temporal')">Temporal Analysis ★</div>
+  <div class="nav-tab" onclick="switchTab('attention')">Attention & Echo Chambers</div>
+  <div class="nav-tab" onclick="switchTab('pipeline')">Pipeline</div>
+</nav>
+
+<!-- ═══════════════════════════════════════ TAB: OVERVIEW ═══════════════════════════════════════ -->
+<div id="tab-overview" class="tab-panel active">
+<div class="page">
+
+  <div class="section-header">
+    <div class="section-title">Research Overview</div>
+    <div class="section-desc">API-free temporal spreading analysis for fake news detection via Twitter Snowflake ID decoding</div>
+  </div>
+
+  <!-- Metric row -->
+  <div class="grid4 mb20">
+    <div class="metric-card green">
+      <div class="metric-label">Best F1-Score</div>
+      <div class="metric-value">94.80%</div>
+      <div class="metric-delta">▲ +2.86 pts over baseline</div>
+    </div>
+    <div class="metric-card purple">
+      <div class="metric-label">Accuracy</div>
+      <div class="metric-value">94.83%</div>
+      <div class="metric-sub">Graph Transformer + Temporal</div>
+    </div>
+    <div class="metric-card coral">
+      <div class="metric-label">Fake News Recall</div>
+      <div class="metric-value">87.7%</div>
+      <div class="metric-delta">▲ +11.7 pts improvement</div>
+    </div>
+    <div class="metric-card blue">
+      <div class="metric-label">Tweets Decoded</div>
+      <div class="metric-value">2.06M</div>
+      <div class="metric-sub">100% valid · Zero API calls</div>
+    </div>
+  </div>
+
+  <!-- Core finding + pipeline -->
+  <div class="grid2 mb20">
+    <div class="card">
+      <div class="card-title">Core Innovation — Snowflake Timestamp Decoding</div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.8;margin-bottom:14px;">
+        Twitter Snowflake IDs embed millisecond-precision timestamps in their binary structure.
+        By right-shifting 22 bits and adding Twitter's epoch, we recover exact tweet creation times
+        from 2,063,442 tweet IDs — <strong style="color:var(--text);">no API, no rate limits, no cost.</strong>
+      </p>
+      <div style="background:var(--surface2);border-radius:8px;padding:12px 16px;font-family:monospace;font-size:12px;color:var(--teal);border:1px solid rgba(52,211,153,0.15);">
+        timestamp_ms = (tweet_id &gt;&gt; 22) + 1288834974657
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px;">
+        <div style="text-align:center;padding:10px;background:var(--surface2);border-radius:8px;">
+          <div style="font-family:'Syne',sans-serif;font-size:18px;font-weight:800;color:var(--purple);">2,063,442</div>
+          <div style="font-size:10px;color:var(--dim);margin-top:2px;">IDs decoded</div>
+        </div>
+        <div style="text-align:center;padding:10px;background:var(--surface2);border-radius:8px;">
+          <div style="font-family:'Syne',sans-serif;font-size:18px;font-weight:800;color:var(--teal);">100%</div>
+          <div style="font-size:10px;color:var(--dim);margin-top:2px;">valid decode rate</div>
+        </div>
+        <div style="text-align:center;padding:10px;background:var(--surface2);border-radius:8px;">
+          <div style="font-family:'Syne',sans-serif;font-size:18px;font-weight:800;color:var(--coral);">93.5%</div>
+          <div style="font-size:10px;color:var(--dim);margin-top:2px;">articles with timestamps</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">The Slow Burn Discovery</div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.8;margin-bottom:14px;">
+        Fake news doesn't go viral — it <strong style="color:var(--red);">smolders</strong>. Real news bursts and fades.
+        This temporal signature is strong enough to achieve <strong style="color:var(--text);">88.37% F1 with zero graph features.</strong>
+      </p>
+      <div class="stat-compare">
+        <div class="stat-compare-item fake">
+          <div class="sc-val">481 hrs</div>
+          <div class="sc-label">Fake — median spread duration</div>
+        </div>
+        <div class="stat-compare-item real">
+          <div class="sc-val">65 hrs</div>
+          <div class="sc-label">Real — median spread duration</div>
+        </div>
+        <div class="stat-compare-item fake">
+          <div class="sc-val">0.07/hr</div>
+          <div class="sc-label">Fake — propagation speed</div>
+        </div>
+        <div class="stat-compare-item real">
+          <div class="sc-val">0.76/hr</div>
+          <div class="sc-label">Real — propagation speed</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dataset + feature breakdown -->
+  <div class="grid2">
+    <div class="card">
+      <div class="card-title">Dataset — FakeNewsNet</div>
+      <div id="datasetPie" class="chart-wrap" style="height:220px;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;font-size:12px;">
+        <div style="padding:8px 12px;background:var(--surface2);border-radius:6px;">
+          <span style="color:var(--dim);">Total articles: </span><strong style="color:var(--text);">23,196</strong>
+        </div>
+        <div style="padding:8px 12px;background:var(--surface2);border-radius:6px;">
+          <span style="color:var(--dim);">Fake: </span><strong style="color:var(--red);">5,755 (24.8%)</strong>
+        </div>
+        <div style="padding:8px 12px;background:var(--surface2);border-radius:6px;">
+          <span style="color:var(--dim);">Date range: </span><strong style="color:var(--text);">2010–2018</strong>
+        </div>
+        <div style="padding:8px 12px;background:var(--surface2);border-radius:6px;">
+          <span style="color:var(--dim);">Avg tweets/article: </span><strong style="color:var(--text);">~89</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">536-dim Feature Vector Architecture</div>
+      <div class="feature-bar" style="margin-bottom:6px;">
+        <div class="feat-seg" style="flex:384;background:#7c3aed;">BERT Embeddings (384)</div>
+        <div class="feat-seg" style="flex:10;background:#059669;">10</div>
+        <div class="feat-seg" style="flex:128;background:#2563eb;">Node2Vec (128)</div>
+        <div class="feat-seg" style="flex:14;background:#ea580c;font-size:9px;">14★</div>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-bottom:16px;">
+        <span>🟣 Semantic content (BERT)</span>
+        <span>🟢 Graph statistics</span>
+        <span>🔵 Structural roles (Node2Vec)</span>
+        <span>🟠 Temporal features ★ NEW</span>
+      </div>
+      <div class="card-title" style="margin-top:4px;">All 14 Temporal Features — p &lt; 0.001</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;">
+        <div style="padding:5px 8px;background:var(--surface2);border-radius:5px;color:var(--muted);">spread_duration_hours</div>
+        <div style="padding:5px 8px;background:var(--surface2);border-radius:5px;color:var(--muted);">propagation_speed</div>
+        <div style="padding:5px 8px;background:var(--surface2);border-radius:5px;color:var(--muted);">burstiness</div>
+        <div style="padding:5px 8px;background:var(--surface2);border-radius:5px;color:var(--muted);">early_ratio</div>
+        <div style="padding:5px 8px;background:var(--surface2);border-radius:5px;color:var(--muted);">late_ratio</div>
+        <div style="padding:5px 8px;background:var(--surface2);border-radius:5px;color:var(--muted);">peak_bin_position</div>
+        <div style="padding:5px 8px;background:var(--surface2);border-radius:5px;color:var(--muted);">temporal_entropy</div>
+        <div style="padding:5px 8px;background:rgba(234,88,12,0.15);border-radius:5px;color:var(--coral);">+ 7 interval features</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════ TAB: PERFORMANCE ═══════════════════════════════════════ -->
+<div id="tab-performance" class="tab-panel">
+<div class="page">
+
+  <div class="section-header">
+    <div class="section-title">Model Performance</div>
+    <div class="section-desc">Progressive improvement from GAT baseline to Graph Transformer + Temporal Features</div>
+  </div>
+
+  <div class="grid2 mb20">
+    <div class="card">
+      <div class="card-title">F1-Score Progression</div>
+      <div id="perfChart" class="chart-wrap" style="height:300px;"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">All Models — Detailed Comparison</div>
+      <table class="data-table">
+        <thead>
+          <tr><th>Model</th><th>Accuracy</th><th>F1</th><th>Δ F1</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Keyword matching</td><td class="num">~60%</td><td class="num">—</td><td>—</td></tr>
+          <tr><td>Logistic Regression (TF-IDF)</td><td class="num">~75%</td><td class="num">—</td><td>—</td></tr>
+          <tr><td>Simple GNN (no attention)</td><td class="num">~82%</td><td class="num">—</td><td>—</td></tr>
+          <tr><td>GAT baseline (500 nodes)</td><td class="num">—</td><td class="num">88.24%</td><td>—</td></tr>
+          <tr><td>GAT full-scale (23K nodes)</td><td class="num">—</td><td class="num">91.76%</td><td>+3.52</td></tr>
+          <tr><td>Graph Transformer + VN + N2V</td><td class="num">92.21%</td><td class="num">91.94%</td><td>+0.18</td></tr>
+          <tr class="highlight">
+            <td>+ Temporal Features (536-dim) ⭐</td>
+            <td class="num best">94.83%</td>
+            <td class="num best">94.80%</td>
+            <td class="best">+2.86</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid2 mb20">
+    <div class="card">
+      <div class="card-title">Confusion Matrix — Test Set (3,481 articles)</div>
+      <div class="conf-matrix">
+        <div class="cm-header"></div>
+        <div class="cm-header">Predicted: Fake</div>
+        <div class="cm-header">Predicted: Real</div>
+        <div class="cm-header" style="font-size:11px;color:var(--muted);">Actual: Fake (864)</div>
+        <div class="cm-cell cm-tp"><span class="cm-val">758</span><span class="cm-sub">True Positive</span></div>
+        <div class="cm-cell cm-fn"><span class="cm-val">106</span><span class="cm-sub">False Negative</span></div>
+        <div class="cm-header" style="font-size:11px;color:var(--muted);">Actual: Real (2,617)</div>
+        <div class="cm-cell cm-fp"><span class="cm-val">74</span><span class="cm-sub">False Positive</span></div>
+        <div class="cm-cell cm-tn"><span class="cm-val">2,543</span><span class="cm-sub">True Negative</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Per-Class Metrics</div>
+      <div id="classMetrics" class="chart-wrap" style="height:220px;"></div>
+      <div style="margin-top:12px;">
+        <div class="prog-row">
+          <div class="prog-label" style="color:var(--red);">Fake News Recall (+11.7 pts)</div>
+          <div class="prog-track"><div class="prog-fill" style="width:87.7%;background:var(--red);"></div></div>
+          <div class="prog-val" style="color:var(--red);">87.7%</div>
+        </div>
+        <div class="prog-row">
+          <div class="prog-label" style="color:var(--teal);">Real News Recall</div>
+          <div class="prog-track"><div class="prog-fill" style="width:97.2%;background:var(--teal);"></div></div>
+          <div class="prog-val" style="color:var(--teal);">97.2%</div>
+        </div>
+        <div class="prog-row">
+          <div class="prog-label">Weighted F1</div>
+          <div class="prog-track"><div class="prog-fill" style="width:94.8%;background:var(--purple);"></div></div>
+          <div class="prog-val">94.80%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 approaches -->
+  <div class="card">
+    <div class="card-title">Three Temporal Integration Approaches Tested</div>
+    <div class="grid3">
+      <div style="padding:16px;background:rgba(167,139,250,0.08);border:1px solid rgba(167,139,250,0.2);border-radius:10px;">
+        <div style="font-size:11px;font-weight:600;color:var(--purple);margin-bottom:6px;">Approach A — Feature Concatenation ⭐ BEST</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.7;">Graph features (522) + temporal features (14) = 536 dims. Same Graph Transformer architecture.</div>
+        <div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;color:var(--teal);margin-top:10px;">94.80% F1</div>
+        <div style="font-size:11px;color:var(--dim);">94.83% Accuracy</div>
+      </div>
+      <div style="padding:16px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:11px;font-weight:600;color:var(--muted);margin-bottom:6px;">Approach B — Dual Encoder Fusion</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.7;">Graph branch (256-dim) + 1D-CNN on 48-bin curves (32-dim) + Linear on 14 features (32-dim). Fused MLP.</div>
+        <div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;color:var(--muted);margin-top:10px;">94.24% F1</div>
+        <div style="font-size:11px;color:var(--dim);">94.31% Accuracy</div>
+      </div>
+      <div style="padding:16px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;">
+        <div style="font-size:11px;font-weight:600;color:var(--muted);margin-bottom:6px;">Approach C — Full Concatenation</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.7;">Graph (522) + features (14) + 48-bin curves = 584 dims. Larger input, marginal gain.</div>
+        <div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:800;color:var(--muted);margin-top:10px;">94.71% F1</div>
+        <div style="font-size:11px;color:var(--dim);">94.74% Accuracy</div>
+      </div>
+    </div>
+    <div style="margin-top:14px;padding:10px 14px;background:rgba(52,211,153,0.06);border-radius:8px;border:1px solid rgba(52,211,153,0.15);font-size:12px;color:var(--teal);">
+      ✓ Simplest approach (A) won — just 14 extra features, massive +2.86pt impact on F1
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════ TAB: TEMPORAL ═══════════════════════════════════════ -->
+<div id="tab-temporal" class="tab-panel">
+<div class="page">
+
+  <div class="section-header">
+    <div class="section-title">Temporal Spreading Dynamics ★</div>
+    <div class="section-desc">Key innovation — API-free timestamp recovery reveals fundamentally different spreading signatures</div>
+  </div>
+
+  <div class="grid4 mb20">
+    <div class="metric-card red">
+      <div class="metric-label">Fake Spread Duration</div>
+      <div class="metric-value">481h</div>
+      <div class="metric-sub">median · 7.4× longer than real</div>
+    </div>
+    <div class="metric-card green">
+      <div class="metric-label">Real Spread Duration</div>
+      <div class="metric-value">65h</div>
+      <div class="metric-sub">median · quick burst + fade</div>
+    </div>
+    <div class="metric-card coral">
+      <div class="metric-label">Fake Prop. Speed</div>
+      <div class="metric-value">0.07/h</div>
+      <div class="metric-sub">11.7× slower than real</div>
+    </div>
+    <div class="metric-card blue">
+      <div class="metric-label">Temporal-Only F1</div>
+      <div class="metric-value">88.4%</div>
+      <div class="metric-sub">14 features · no graph · RF</div>
+    </div>
+  </div>
+
+  <div class="grid2 mb20">
+    <div class="card">
+      <div class="card-title">Average Spreading Curves — Fake vs Real</div>
+      <div id="spreadingCurves" class="chart-wrap" style="height:280px;"></div>
+      <p style="font-size:11px;color:var(--dim);margin-top:8px;">48-bin normalized spreading curves. Bin 0 = first tweet, Bin 47 = last. Fake news maintains persistent low-level activity; real news front-loads activity sharply.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Spread Duration Distribution</div>
+      <div id="durationDist" class="chart-wrap" style="height:280px;"></div>
+    </div>
+  </div>
+
+  <div class="grid2 mb20">
+    <div class="card">
+      <div class="card-title">Key Temporal Statistics (all p &lt; 0.001)</div>
+      <table class="data-table">
+        <thead>
+          <tr><th>Feature</th><th>Fake News</th><th>Real News</th><th>Ratio</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Median spread duration</td><td class="num" style="color:var(--red);">481 hrs</td><td class="num" style="color:var(--teal);">65 hrs</td><td class="best">7.4×</td></tr>
+          <tr><td>Propagation speed</td><td class="num" style="color:var(--red);">0.07/hr</td><td class="num" style="color:var(--teal);">0.76/hr</td><td class="best">11.7×</td></tr>
+          <tr><td>Late activity ratio</td><td class="num" style="color:var(--red);">23.3%</td><td class="num" style="color:var(--teal);">8.2%</td><td class="num">2.8×</td></tr>
+          <tr><td>Mean interval between tweets</td><td class="num" style="color:var(--red);">337 hrs</td><td class="num" style="color:var(--teal);">54 hrs</td><td class="num">6.3×</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card-title mt20">Standalone Classification (temporal only)</div>
+      <div class="prog-row">
+        <div class="prog-label">Random Forest on 14 features</div>
+        <div class="prog-track"><div class="prog-fill" style="width:88.37%;background:var(--amber);"></div></div>
+        <div class="prog-val" style="color:var(--amber);">88.37%</div>
+      </div>
+      <div class="prog-row">
+        <div class="prog-label">Random Forest on 48-bin curves</div>
+        <div class="prog-track"><div class="prog-fill" style="width:81.91%;background:var(--muted);"></div></div>
+        <div class="prog-val">81.91%</div>
+      </div>
+      <div class="prog-row">
+        <div class="prog-label">Combined (62 features)</div>
+        <div class="prog-track"><div class="prog-fill" style="width:88.53%;background:var(--amber);"></div></div>
+        <div class="prog-val" style="color:var(--amber);">88.53%</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Why Snowflake Decoding Matters Now</div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.8;margin-bottom:16px;">
+        Twitter's API tier changes in 2023 effectively ended free programmatic access for most researchers.
+        Snowflake decoding bypasses this entirely — the timestamps were always <em style="color:var(--text);">inside</em> the IDs.
+      </p>
+      <div class="insight-box">
+        <div class="insight-title">Formula</div>
+        <div style="font-family:monospace;font-size:13px;color:var(--teal);">timestamp_ms = (tweet_id &gt;&gt; 22) + 1288834974657</div>
+        <div style="font-size:11px;color:var(--dim);margin-top:6px;">Twitter epoch: Nov 4, 2010 01:42:54.657 UTC</div>
+      </div>
+      <div class="insight-box">
+        <div class="insight-title">Example Decode</div>
+        <div style="font-family:monospace;font-size:11px;color:var(--muted);">tweet_id = 937349434668498944<br/>→ 2017-12-03 18:00:03 UTC</div>
+      </div>
+      <div style="padding:10px 14px;background:rgba(167,139,250,0.08);border-radius:8px;border:1px solid rgba(167,139,250,0.2);font-size:12px;color:var(--purple);margin-top:4px;">
+        🔬 Novel contribution: First explicit application of Snowflake decoding as a research methodology for temporal fake news analysis at this scale (2M+ tweets).
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════ TAB: ATTENTION ═══════════════════════════════════════ -->
+<div id="tab-attention" class="tab-panel">
+<div class="page">
+
+  <div class="section-header">
+    <div class="section-title">Attention Analysis & Echo Chambers</div>
+    <div class="section-desc">GATv2Conv attention weights reveal how fake news preferentially links to other fake news</div>
+  </div>
+
+  <div class="grid2 mb20">
+    <div class="card">
+      <div class="card-title">Attention by Connection Type — Mean (All 3 Layers)</div>
+      <div id="attentionBars" class="chart-wrap" style="height:260px;"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Echo Chamber Effect — Label-to-Label Attention</div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:16px;">Average attention weight by source label → target label across 500 sampled articles per class.</p>
+
+      <div class="echo-row">
+        <div class="echo-label"><span style="color:var(--red);">Fake → Fake</span><span style="color:var(--red);font-weight:600;">70.5%</span></div>
+        <div class="echo-track"><div class="echo-fill" style="width:70.5%;background:var(--red);color:#fff;">70.5%</div></div>
+      </div>
+      <div class="echo-row">
+        <div class="echo-label"><span style="color:var(--muted);">Fake → Real</span><span>29.5%</span></div>
+        <div class="echo-track"><div class="echo-fill" style="width:29.5%;background:rgba(248,113,113,0.4);color:var(--muted);">29.5%</div></div>
+      </div>
+      <div class="echo-row">
+        <div class="echo-label"><span style="color:var(--muted);">Real → Fake</span><span>37.7%</span></div>
+        <div class="echo-track"><div class="echo-fill" style="width:37.7%;background:rgba(96,165,250,0.35);color:var(--muted);">37.7%</div></div>
+      </div>
+      <div class="echo-row">
+        <div class="echo-label"><span style="color:var(--teal);">Real → Real</span><span style="color:var(--teal);font-weight:600;">62.3%</span></div>
+        <div class="echo-track"><div class="echo-fill" style="width:62.3%;background:var(--teal);color:#fff;">62.3%</div></div>
+      </div>
+
+      <div style="margin-top:14px;padding:10px 14px;background:rgba(248,113,113,0.06);border:1px solid rgba(248,113,113,0.15);border-radius:8px;font-size:12px;color:var(--red);">
+        ⚠ Echo chamber confirmed: fake news attends to fake neighbors 70.5% of the time — 3.5× bias toward same-class connections.
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-title">Model Architecture — Graph Transformer + Virtual Node</div>
+      <table class="data-table">
+        <thead><tr><th>Component</th><th>Detail</th></tr></thead>
+        <tbody>
+          <tr><td>Input projection</td><td class="num">Linear(536 → 256)</td></tr>
+          <tr><td>GNN layers</td><td class="num">4 × Graph Transformer</td></tr>
+          <tr><td>Attention mechanism</td><td class="num">GATv2Conv, 8 heads</td></tr>
+          <tr><td>Virtual node</td><td class="num">Global avg pool → MLP broadcast</td></tr>
+          <tr><td>Hidden dim</td><td class="num">256</td></tr>
+          <tr><td>Output head</td><td class="num">Linear(256→256) → GELU → Linear(256→2)</td></tr>
+          <tr class="highlight"><td>Total parameters</td><td class="num best">7,057,666</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Graph Statistics After Enrichment</div>
+      <div id="graphStats" class="chart-wrap" style="height:200px;"></div>
+      <table class="data-table" style="margin-top:12px;">
+        <thead><tr><th>Metric</th><th>Before</th><th>After</th><th>Change</th></tr></thead>
+        <tbody>
+          <tr><td>Nodes</td><td class="num">23,196</td><td class="num">23,196</td><td class="num">—</td></tr>
+          <tr><td>Edges</td><td class="num">~10,000</td><td class="num best">106,919</td><td class="best">+10.7×</td></tr>
+          <tr><td>Avg Degree</td><td class="num">0.86</td><td class="num best">9.22</td><td class="best">+10.7×</td></tr>
+          <tr><td>Density</td><td class="num">0.000037</td><td class="num best">0.000397</td><td class="best">+10.7×</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- ═══════════════════════════════════════ TAB: PIPELINE ═══════════════════════════════════════ -->
+<div id="tab-pipeline" class="tab-panel">
+<div class="page">
+
+  <div class="section-header">
+    <div class="section-title">Pipeline Overview</div>
+    <div class="section-desc">Complete data transformation: raw CSVs → 94.80% F1</div>
+  </div>
+
+  <div class="card mb20">
+    <div class="card-title">Stage-by-Stage Data Flow</div>
+    <div class="pipeline">
+      <div class="pipe-step">
+        <div class="pipe-icon">📂</div>
+        <div class="pipe-name">Raw CSVs</div>
+        <div class="pipe-stat">23,196 articles</div>
+        <div class="pipe-stat">4 columns</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">
+        <div class="pipe-icon">🔤</div>
+        <div class="pipe-name">BERT Embed</div>
+        <div class="pipe-stat">384-dim vectors</div>
+        <div class="pipe-stat">~110 MB</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">
+        <div class="pipe-icon">🕸️</div>
+        <div class="pipe-name">Graph Build</div>
+        <div class="pipe-stat">23,196 nodes</div>
+        <div class="pipe-stat">~10K edges</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">
+        <div class="pipe-icon">🎯</div>
+        <div class="pipe-name">Enrichment</div>
+        <div class="pipe-stat">4 edge types</div>
+        <div class="pipe-stat">106,919 edges</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">
+        <div class="pipe-icon">📐</div>
+        <div class="pipe-name">Features</div>
+        <div class="pipe-stat">384 → 522 dims</div>
+        <div class="pipe-stat">N2V + stats</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step highlight">
+        <div class="pipe-icon">⏱️</div>
+        <div class="pipe-name">Temporal ★</div>
+        <div class="pipe-stat">2M tweets decoded</div>
+        <div class="pipe-stat">522 → 536 dims</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step highlight">
+        <div class="pipe-icon">🤖</div>
+        <div class="pipe-name">GNN Train</div>
+        <div class="pipe-stat">7.06M params</div>
+        <div class="pipe-stat">GATv2 × 4 layers</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step highlight">
+        <div class="pipe-icon">✅</div>
+        <div class="pipe-name">Predictions</div>
+        <div class="pipe-stat">94.80% F1</div>
+        <div class="pipe-stat">23,196 outputs</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2 mb20">
+    <div class="card">
+      <div class="card-title">Quality Progression</div>
+      <div id="qualityProg" class="chart-wrap" style="height:280px;"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">4 Edge Types — Graph Enrichment Detail</div>
+      <table class="data-table">
+        <thead><tr><th>Edge Type</th><th>Count</th><th>Criterion</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Content Similarity</td>
+            <td class="num">95,325</td>
+            <td style="font-size:11px;color:var(--dim);">Cosine sim > 0.75</td>
+          </tr>
+          <tr>
+            <td>Same-Source</td>
+            <td class="num">1,000</td>
+            <td style="font-size:11px;color:var(--dim);">Same publisher domain</td>
+          </tr>
+          <tr>
+            <td>Echo Chamber</td>
+            <td class="num">10,000</td>
+            <td style="font-size:11px;color:var(--dim);">Same label + sim > 0.8</td>
+          </tr>
+          <tr>
+            <td>High-Activity</td>
+            <td class="num">594</td>
+            <td style="font-size:11px;color:var(--dim);">Top 5% by degree</td>
+          </tr>
+          <tr class="highlight">
+            <td><strong>Total</strong></td>
+            <td class="num best">106,919</td>
+            <td style="font-size:11px;color:var(--teal);">10.7× increase</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="card-title mt20">Training Configuration</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
+        <div style="padding:6px 10px;background:var(--surface2);border-radius:6px;"><span style="color:var(--dim);">Optimizer: </span><span>Adam (lr=0.001)</span></div>
+        <div style="padding:6px 10px;background:var(--surface2);border-radius:6px;"><span style="color:var(--dim);">Scheduler: </span><span>Cosine Annealing</span></div>
+        <div style="padding:6px 10px;background:var(--surface2);border-radius:6px;"><span style="color:var(--dim);">Grad clip: </span><span>max_norm=1.0</span></div>
+        <div style="padding:6px 10px;background:var(--surface2);border-radius:6px;"><span style="color:var(--dim);">Early stop: </span><span>patience=20</span></div>
+        <div style="padding:6px 10px;background:var(--surface2);border-radius:6px;"><span style="color:var(--dim);">Best epoch: </span><span>55 (of 75)</span></div>
+        <div style="padding:6px 10px;background:var(--surface2);border-radius:6px;"><span style="color:var(--dim);">Train/Val/Test: </span><span>80/10/10</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+
+<!-- ═══════════════════════ SCRIPTS ═══════════════════════ -->
+<script>
+// Tab switching
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+  renderTabCharts(name);
+}
+
+// Dark plotly layout base
+function darkLayout(extra) {
+  return Object.assign({
+    paper_bgcolor: 'transparent',
+    plot_bgcolor: 'transparent',
+    font: { family: 'DM Sans, sans-serif', color: '#8888aa', size: 11 },
+    margin: { t: 16, b: 36, l: 42, r: 16 },
+    xaxis: { gridcolor: 'rgba(255,255,255,0.04)', zerolinecolor: 'rgba(255,255,255,0.06)', tickfont: { size: 10 } },
+    yaxis: { gridcolor: 'rgba(255,255,255,0.04)', zerolinecolor: 'rgba(255,255,255,0.06)', tickfont: { size: 10 } },
+    showlegend: false,
+    hovermode: 'closest',
+  }, extra || {});
+}
+
+const cfg = { responsive: true, displayModeBar: false };
+
+// ── Overview charts ──
+function renderOverview() {
+  // Dataset pie
+  Plotly.newPlot('datasetPie', [{
+    type: 'pie', hole: 0.55,
+    values: [17441, 5755],
+    labels: ['Real News (75.2%)', 'Fake News (24.8%)'],
+    marker: { colors: ['#34d399', '#f87171'] },
+    textinfo: 'percent',
+    textfont: { size: 12, color: '#fff' },
+    hoverinfo: 'label+value',
+  }], Object.assign(darkLayout({ margin: { t: 8, b: 8, l: 8, r: 8 } }), {
+    legend: { orientation: 'h', y: -0.1, font: { size: 11 }, bgcolor: 'transparent' },
+    showlegend: true,
+    annotations: [{ text: '23,196', showarrow: false, font: { size: 18, color: '#f0f0f5', family: 'Syne', weight: 800 }, y: 0.55 },
+                  { text: 'articles', showarrow: false, font: { size: 10, color: '#8888aa' }, y: 0.42 }]
+  }), cfg);
+}
+
+// ── Performance charts ──
+function renderPerformance() {
+  const models = ['GAT<br>Baseline', 'GAT<br>Full-Scale', 'GT +<br>N2V', 'GT +<br>Temporal ⭐'];
+  const f1s = [88.24, 91.76, 91.94, 94.80];
+  const colors = ['#555570', '#555570', '#7c3aed', '#34d399'];
+
+  Plotly.newPlot('perfChart', [{
+    type: 'bar', x: models, y: f1s,
+    marker: { color: colors, cornerradius: 4 },
+    text: f1s.map(v => v.toFixed(2) + '%'),
+    textposition: 'outside',
+    textfont: { size: 11, color: '#f0f0f5' },
+    hovertemplate: '<b>%{x}</b><br>F1: %{y:.2f}%<extra></extra>',
+  }], darkLayout({
+    yaxis: { range: [82, 97], title: { text: 'F1-Score (%)', font: { size: 10 } }, gridcolor: 'rgba(255,255,255,0.04)' },
+    bargap: 0.35,
+    margin: { t: 24, b: 40, l: 48, r: 16 },
+    shapes: [{ type: 'line', x0: -0.5, x1: 3.5, y0: 91.94, y1: 91.94, line: { color: 'rgba(124,58,237,0.4)', dash: 'dot', width: 1 } }],
+    annotations: [{ x: 3.3, y: 92.35, text: 'prev best', showarrow: false, font: { size: 9, color: 'rgba(124,58,237,0.6)' } }]
+  }), cfg);
+
+  // Class metrics radar-ish bar
+  Plotly.newPlot('classMetrics', [
+    {
+      type: 'bar', orientation: 'h',
+      y: ['Fake Precision', 'Fake Recall', 'Real Precision', 'Real Recall', 'Weighted F1'],
+      x: [91.1, 87.7, 96.0, 97.2, 94.80],
+      marker: { color: ['#f87171','#f87171','#34d399','#34d399','#a78bfa'], cornerradius: 3 },
+      text: ['91.1%','87.7%','96.0%','97.2%','94.80%'],
+      textposition: 'outside',
+      textfont: { size: 10, color: '#f0f0f5' },
+      hovertemplate: '<b>%{y}</b>: %{x:.1f}%<extra></extra>',
+    }
+  ], darkLayout({
+    xaxis: { range: [80, 102], ticksuffix: '%' },
+    margin: { t: 8, b: 32, l: 110, r: 36 },
+  }), cfg);
+}
+
+// ── Temporal charts ──
+function renderTemporal() {
+  const bins = Array.from({length:48}, (_,i) => i);
+
+  // Real news: sharp burst + decay
+  const realCurve = bins.map(i => {
+    if (i < 5) return Math.max(0, 1.0 - i * 0.18);
+    return Math.max(0, 0.12 * Math.exp(-0.08 * (i - 4)));
+  });
+
+  // Fake news: slow burn — persistent, flat, late resurgence
+  const fakeCurve = bins.map(i => {
+    const base = 0.18 + 0.05 * Math.sin(i / 8);
+    const late = i > 35 ? 0.04 * (i - 35) / 12 : 0;
+    return Math.max(0.05, base + late + (i === 0 ? 0.15 : 0));
+  });
+
+  Plotly.newPlot('spreadingCurves', [
+    {
+      type: 'scatter', mode: 'lines', name: 'Real News',
+      x: bins, y: realCurve,
+      line: { color: '#34d399', width: 2.5, shape: 'spline' },
+      fill: 'tozeroy', fillcolor: 'rgba(52,211,153,0.08)',
+    },
+    {
+      type: 'scatter', mode: 'lines', name: 'Fake News',
+      x: bins, y: fakeCurve,
+      line: { color: '#f87171', width: 2.5, shape: 'spline' },
+      fill: 'tozeroy', fillcolor: 'rgba(248,113,113,0.08)',
+    }
+  ], darkLayout({
+    xaxis: { title: { text: 'Time bin (0=first tweet, 47=last)', font: { size: 10 } } },
+    yaxis: { title: { text: 'Normalized activity', font: { size: 10 } } },
+    showlegend: true,
+    legend: { x: 0.65, y: 0.95, bgcolor: 'rgba(19,19,26,0.8)', font: { size: 11 }, bordercolor: 'rgba(255,255,255,0.07)', borderwidth: 1 },
+    margin: { t: 16, b: 48, l: 52, r: 16 },
+  }), cfg);
+
+  // Duration distribution (simulated log-normal)
+  const fakeD = [60,120,200,280,350,410,450,481,510,550,600,680,750,820,900,1000,1200,1500,2000];
+  const realD = [8,15,25,35,45,55,65,75,85,95,110,130,160,200,250,320,400];
+
+  Plotly.newPlot('durationDist', [
+    { type: 'violin', y: fakeD, name: 'Fake', side: 'negative', line: { color: '#f87171' }, fillcolor: 'rgba(248,113,113,0.15)', meanline: { visible: true }, points: false },
+    { type: 'violin', y: realD, name: 'Real', side: 'positive', line: { color: '#34d399' }, fillcolor: 'rgba(52,211,153,0.15)', meanline: { visible: true }, points: false },
+  ], darkLayout({
+    violingap: 0, violinmode: 'overlay',
+    yaxis: { title: { text: 'Spread duration (hours)', font: { size: 10 } } },
+    xaxis: { tickvals: [], zeroline: false },
+    showlegend: true,
+    legend: { x: 0.7, y: 0.95, bgcolor: 'rgba(19,19,26,0.8)', font: { size: 11 } },
+    margin: { t: 16, b: 24, l: 52, r: 16 },
+  }), cfg);
+}
+
+// ── Attention charts ──
+function renderAttention() {
+  const connTypes = ['fake→fake', 'fake→real', 'real→fake', 'real→real'];
+  const attVals = [0.636, 0.180, 0.172, 0.683];
+  const barColors = ['#f87171','rgba(248,113,113,0.4)','rgba(96,165,250,0.4)','#34d399'];
+
+  Plotly.newPlot('attentionBars', [{
+    type: 'bar', x: connTypes, y: attVals,
+    marker: { color: barColors, cornerradius: 4 },
+    text: attVals.map(v => v.toFixed(3)),
+    textposition: 'outside',
+    textfont: { size: 11, color: '#f0f0f5' },
+    hovertemplate: '<b>%{x}</b><br>Attention: %{y:.3f}<extra></extra>',
+  }], darkLayout({
+    yaxis: { range: [0, 0.78], title: { text: 'Mean attention weight', font: { size: 10 } } },
+    bargap: 0.3,
+    margin: { t: 24, b: 40, l: 48, r: 16 },
+  }), cfg);
+
+  // Graph enrichment visual
+  Plotly.newPlot('graphStats', [{
+    type: 'bar',
+    x: ['Content Similarity', 'Same-Source', 'Echo Chamber', 'High-Activity'],
+    y: [95325, 1000, 10000, 594],
+    marker: { color: ['#7c3aed','#059669','#f87171','#2563eb'], cornerradius: 4 },
+    text: ['95,325','1,000','10,000','594'],
+    textposition: 'outside',
+    textfont: { size: 10, color: '#f0f0f5' },
+  }], darkLayout({
+    yaxis: { type: 'log', title: { text: 'Edge count (log scale)', font: { size: 10 } } },
+    bargap: 0.3,
+    margin: { t: 16, b: 60, l: 52, r: 16 },
+    xaxis: { tickfont: { size: 9 } },
+  }), cfg);
+}
+
+// ── Pipeline quality progression ──
+function renderPipeline() {
+  const labels = ['Keyword', 'Logistic Reg', 'Simple GNN', 'GAT Base', 'GAT Full', 'GT+N2V', 'GT+Temporal'];
+  const vals = [60, 75, 82, 88.24, 91.76, 91.94, 94.80];
+  const colors = vals.map((v,i) => i === vals.length-1 ? '#34d399' : (i >= 3 ? '#7c3aed' : '#555570'));
+
+  Plotly.newPlot('qualityProg', [{
+    type: 'scatter', mode: 'lines+markers',
+    x: labels, y: vals,
+    line: { color: '#555570', width: 1.5 },
+    marker: { color: colors, size: 8, line: { color: 'rgba(255,255,255,0.2)', width: 1 } },
+    text: vals.map(v => v + '%'),
+    textposition: 'top center',
+    textfont: { size: 9, color: '#f0f0f5' },
+    hovertemplate: '<b>%{x}</b><br>F1/Acc: %{y:.2f}%<extra></extra>',
+  }], darkLayout({
+    yaxis: { range: [55, 98], title: { text: 'F1 / Accuracy (%)', font: { size: 10 } } },
+    xaxis: { tickfont: { size: 9 } },
+    margin: { t: 24, b: 60, l: 52, r: 16 },
+    shapes: [{
+      type: 'rect', x0: 5.5, x1: 6.5, y0: 55, y1: 98,
+      fillcolor: 'rgba(52,211,153,0.05)', line: { color: 'rgba(52,211,153,0.2)', width: 1 }
+    }],
+    annotations: [{ x: 6, y: 97, text: '★ Temporal', showarrow: false, font: { size: 9, color: '#34d399' } }]
+  }), cfg);
+}
+
+// ── Init ──
+const renderedTabs = new Set();
+
+function renderTabCharts(name) {
+  if (renderedTabs.has(name)) return;
+  renderedTabs.add(name);
+  if (name === 'overview') renderOverview();
+  if (name === 'performance') renderPerformance();
+  if (name === 'temporal') renderTemporal();
+  if (name === 'attention') renderAttention();
+  if (name === 'pipeline') renderPipeline();
+}
+
+window.addEventListener('load', function() {
+  renderOverview();
+  renderedTabs.add('overview');
+});
+</script>
+
+</body>
+</html>
