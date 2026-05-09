@@ -1,0 +1,21 @@
+%Abstract
+\clearpage
+\thispagestyle{empty}
+\setlength{\headheight}{14pt}
+\begin{center}
+    {\huge \bf Abstract}
+\end{center}
+
+Fake news on social media has become a serious problem, yet most detection tools look at articles one by one and miss how misinformation actually travels through networks. In this project we treat news articles as nodes in a graph and use the relationships between them---along with how they spread over time---to tell fake stories apart from real ones.
+
+We work with 23,196 articles from the FakeNewsNet dataset (GossipCop and PolitiFact). Every headline is turned into a 384-dimension vector with Sentence-BERT, and then we build a propagation graph using four different kinds of edges: content similarity, shared publisher, echo chamber links, and high-activity bridges. This gives us 106,919 connections in total. On top of the BERT features, we add 10 graph statistics, 128 Node2Vec structural embeddings, and---most importantly---14 temporal features that we extract by decoding more than two million Twitter Snowflake IDs into millisecond-accurate timestamps. These timestamps show a striking pattern: fake articles keep circulating for about 7.4 times longer than real ones, but they spread roughly 11.7 times slower.
+
+Our classifier is a four-layer \textbf{Graph Transformer} with GATv2 multi-head attention and a virtual node for global context. It takes in 536-dimensional feature vectors and achieves a weighted F1 of \textbf{94.80\%} (accuracy \textbf{94.83\%}), which is 2.86 points above the best baseline without temporal features. When we looked at the attention weights, we found that fake articles send about 70.5\% of their attention to other fake neighbours---clear evidence of an echo chamber effect.
+
+We formulate two formal hypotheses centred on temporal spreading dynamics and validate each against experimental evidence. Both null hypotheses are rejected: Mann--Whitney U tests confirm that all 14 temporal features differ significantly between fake and real news ($p < 0.001$), and our ablation study shows that temporal features provide a significant 2.86-point F1 gain, including an 11.7-point improvement in fake news recall.
+
+\vspace{0.8\baselineskip}
+\noindent\textbf{Keywords:} fake news detection; graph attention networks; temporal spreading dynamics; graph transformers; social media misinformation; BERT embeddings; node classification; FakeNewsNet.
+
+\clearpage
+\setlength{\headheight}{12pt}

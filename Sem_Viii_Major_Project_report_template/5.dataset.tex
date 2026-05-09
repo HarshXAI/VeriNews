@@ -1,0 +1,102 @@
+\chapter{Dataset Description}
+\label{ch:data}
+
+This chapter provides a detailed characterisation of the FakeNewsNet dataset as used in this project, covering its provenance, composition, partitioning strategy, and the derived temporal coverage obtained through Snowflake identifier decoding.
+
+\section{Dataset Provenance}
+The FakeNewsNet repository \cite{shu2020fakenewsnet} is a publicly available benchmark curated for fake news research. It aggregates articles verified by two independent fact-checking platforms: \textbf{GossipCop} (entertainment and celebrity news) and \textbf{PolitiFact} (political claims and public policy). Each article record includes the headline, source URL, and a list of Twitter Snowflake identifiers representing social media engagements.
+
+\section{Composition and Class Distribution}
+The dataset comprises 23,196 unique articles, of which 5,755 (24.8\%) are labelled as fake and 17,441 (75.2\%) as real. Table~\ref{tab:dataset_composition} provides a breakdown by source.
+
+\begin{table}[H]
+\centering
+\caption{Dataset composition by source and veracity label.}
+\label{tab:dataset_composition}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Source} & \textbf{Fake} & \textbf{Real} & \textbf{Total} & \textbf{Fake \%} \\
+\hline
+GossipCop   & 5,215  & 16,817 & 22,032 & 23.7\% \\
+PolitiFact  & 540    & 624    & 1,164  & 46.4\% \\
+\hline
+\textbf{Combined} & \textbf{5,755} & \textbf{17,441} & \textbf{23,196} & \textbf{24.8\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent The class imbalance (approximately 3:1 in favour of real news) reflects the natural distribution on news platforms and is addressed through class-weighted loss during training.
+
+\section{Data Partitioning}
+The dataset is split into training, validation, and test partitions at an 80/10/10 ratio using stratified sampling to preserve the class distribution across all splits.
+
+\begin{table}[H]
+\centering
+\caption{Data partitioning with approximate counts.}
+\label{tab:splits}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{Split} & \textbf{Articles} & \textbf{Fake} & \textbf{Real} \\
+\hline
+Train       & 18,557 & 4,604 & 13,953 \\
+Validation  & 2,158  & 536   & 1,622  \\
+Test        & 2,481  & 615   & 1,866  \\
+\hline
+\textbf{Total} & \textbf{23,196} & \textbf{5,755} & \textbf{17,441} \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Social Engagement Statistics}
+The dataset contains a total of \textbf{2,063,442 Twitter Snowflake identifiers} distributed across 23,196 articles, yielding an average of approximately 89 tweet identifiers per article. These identifiers serve as the foundation for the temporal spreading analysis described in Chapter~\ref{ch:method}.
+
+\begin{table}[H]
+\centering
+\caption{Tweet identifier statistics.}
+\label{tab:tweet_stats}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|l|r|}
+\hline
+\textbf{Metric} & \textbf{Value} \\
+\hline
+Total tweet IDs              & 2,063,442 \\
+Articles with timestamps     & 21,695 (93.5\%) \\
+Average tweet IDs per article & $\sim$89 \\
+Decoded date range           & 2010--2018 \\
+Valid decoding rate           & 100\% \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Feature Dimensions}
+After the full preprocessing and augmentation pipeline, each article node is characterised by a 536-dimensional feature vector whose composition is detailed in Table~\ref{tab:feature_dims}.
+
+\begin{table}[H]
+\centering
+\caption{Feature vector composition (536 dimensions).}
+\label{tab:feature_dims}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|l|l|r|}
+\hline
+\textbf{Feature Group} & \textbf{Source} & \textbf{Dimensions} \\
+\hline
+BERT embeddings        & Sentence-BERT (all-MiniLM-L6-v2) & 384 \\
+Graph statistics       & Enriched graph topology           & 10  \\
+Node2Vec embeddings    & Biased random walks               & 128 \\
+Temporal features      & Snowflake timestamp analysis       & 14  \\
+\hline
+\textbf{Total}         & ---                               & \textbf{536} \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Limitations of the Dataset}
+Several characteristics of the dataset should be noted:
+\begin{itemize}
+  \item The dataset is English-only, limiting generalisability to other languages.
+  \item GossipCop articles predominate ($\sim$95\%), which may bias the model toward entertainment-domain patterns.
+  \item Tweet identifiers represent a sample of social engagement; the full cascade is not available.
+  \item Publication dates are not uniformly available across all articles.
+\end{itemize}

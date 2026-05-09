@@ -1,0 +1,233 @@
+\documentclass[a4paper,12pt]{report}
+%\usepackage[none]{hyphenat}
+
+%\usepackage[T1]{fontenc}
+%\usepackage[bitstream-charter]{mathdesign}
+
+%\usepackage[usenames,dvipsnames,pdf]{pstricks}
+%\usepackage[crop=off]{auto-pst-pdf}
+\usepackage{makeidx}
+\usepackage{url}
+\usepackage[square,sort,comma,numbers]{natbib}
+\usepackage{framed}
+
+\usepackage{graphicx}
+\usepackage{subcaption}   % <-- ADDED: for \begin{subfigure}
+\usepackage{float}        % <-- ADDED: for [H] figure placement
+\usepackage{longtable}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage[normalem]{ulem}
+\usepackage[noend,ruled,noline,linesnumbered,algochapter]{algorithm2e}
+
+% ==== Added for rotated, full-page figures without blank pages ====
+\usepackage{rotating}
+\usepackage[section]{placeins}
+\usepackage{caption}
+% ------------------------------------------------------------------
+
+\usepackage[linktoc=page]{hyperref}
+
+\usepackage{xparse}
+
+\usepackage[margin=3cm]{geometry}
+\usepackage{setspace}
+
+\usepackage{fancyhdr}
+\setlength{\headheight}{14.5pt}
+\pagestyle{fancy}
+
+\rhead{\nouppercase\leftmark}
+\lhead{\nouppercase\rightmark}
+
+\makeindex
+\onehalfspacing
+\renewcommand*\contentsname{Table of Contents}
+
+
+
+\begin{document}
+
+\pagenumbering{roman}
+
+\input{0.0.title.tex}
+
+\clearpage
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+\clearpage
+\thispagestyle{empty}
+\input{0.1.certificate.tex}
+\thispagestyle{empty}
+\input{0.2.approval.tex}
+\thispagestyle{empty}
+\input{0.2.declaration.tex}
+\thispagestyle{empty}
+\input{0.3.ack.tex}
+\thispagestyle{empty}
+\input{0.4.abstract.tex}
+
+\clearpage
+\phantomsection
+\tableofcontents
+\renewcommand{\contentsname}{Table of Contents}
+\addcontentsline{toc}{chapter}{Table of Contents}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1                                                                                                                                                                                                                                                           }
+
+\renewcommand\bibname{References}
+
+\clearpage
+\phantomsection
+
+\input{1.intro.tex}
+\input{2.lit.tex}
+\input{3.problem.tex}
+\input{2.DataPre.tex}
+\input{4.promethod.tex}
+
+\input{5.results.tex}
+\input{6.conclusion.tex}
+
+\input{0.5.pub.tex}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{References}
+\begin{thebibliography}{99}
+
+\bibitem{shu2017fakenews}
+Kai Shu, Amy Sliva, Suhang Wang, Jiliang Tang, Huan Liu.
+\newblock Fake News Detection on Social Media: A Data Mining Perspective.
+\newblock \emph{ACM SIGKDD Explorations Newsletter}, 19(1):22--36, 2017.
+
+\bibitem{shu2020fakenewsnet}
+Kai Shu, Deepak Mahudeswaran, Suhang Wang, Dongwon Lee, Huan Liu.
+\newblock FakeNewsNet: A Data Repository with News Content, Social Context, and Spatiotemporal Information for Studying Fake News on Social Media.
+\newblock \emph{Big Data}, 8(3):171--188, 2020.
+
+\bibitem{kipf2017gcn}
+Thomas N. Kipf, Max Welling.
+\newblock Semi-Supervised Classification with Graph Convolutional Networks.
+\newblock In \emph{Proceedings of ICLR 2017}, 2017.
+
+\bibitem{velickovic2018gat}
+Petar Veli\v{c}kovi\'c, Guillem Cucurull, Arantxa Casanova, Adriana Romero, Pietro Li\`o, Yoshua Bengio.
+\newblock Graph Attention Networks.
+\newblock In \emph{Proceedings of ICLR 2018}, 2018.
+
+\bibitem{brody2022gatv2}
+Shaked Brody, Uri Alon, Eran Yahav.
+\newblock How Attentive are Graph Attention Networks?
+\newblock In \emph{Proceedings of ICLR 2022}, 2022.
+
+\bibitem{devlin2019bert}
+Jacob Devlin, Ming-Wei Chang, Kenton Lee, Kristina Toutanova.
+\newblock BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding.
+\newblock In \emph{Proceedings of NAACL-HLT 2019}, pages 4171--4186, 2019.
+
+\bibitem{reimers2019sbert}
+Nils Reimers, Iryna Gurevych.
+\newblock Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks.
+\newblock In \emph{Proceedings of EMNLP 2019}, pages 3982--3992, 2019.
+
+\bibitem{vosoughi2018spread}
+Soroush Vosoughi, Deb Roy, Sinan Aral.
+\newblock The Spread of True and False News Online.
+\newblock \emph{Science}, 359(6380):1146--1151, 2018.
+
+\bibitem{grover2016node2vec}
+Aditya Grover, Jure Leskovec.
+\newblock node2vec: Scalable Feature Learning for Networks.
+\newblock In \emph{Proceedings of KDD 2016}, pages 855--864, 2016.
+
+\bibitem{hamilton2017graphsage}
+William L. Hamilton, Rex Ying, Jure Leskovec.
+\newblock Inductive Representation Learning on Large Graphs.
+\newblock In \emph{Proceedings of NeurIPS 2017}, pages 1024--1034, 2017.
+
+\bibitem{ying2021graphtransformer}
+Chengxuan Ying, Tianle Cai, Shengjie Luo, Shuxin Zheng, Guolin Ke, Di He, Yanming Shen, Tie-Yan Liu.
+\newblock Do Transformers Really Perform Bad for Graph Representation?
+\newblock In \emph{Proceedings of NeurIPS 2021}, 2021.
+
+\bibitem{shu2019defend}
+Kai Shu, Limeng Cui, Suhang Wang, Dongwon Lee, Huan Liu.
+\newblock dEFEND: Explainable Fake News Detection.
+\newblock In \emph{Proceedings of KDD 2019}, pages 395--405, 2019.
+
+\bibitem{nguyen2020fang}
+Van-Hoang Nguyen, Kazunari Sugiyama, Preslav Nakov, Min-Yen Kan.
+\newblock FANG: Leveraging Social Context for Fake News Detection Using Graph Representation.
+\newblock In \emph{Proceedings of CIKM 2020}, pages 1165--1174, 2020.
+
+\bibitem{ma2018rumor}
+Jing Ma, Wei Gao, Kam-Fai Wong.
+\newblock Rumor Detection on Twitter with Tree-structured Recursive Neural Networks.
+\newblock In \emph{Proceedings of ACL 2018}, pages 1980--1989, 2018.
+
+\bibitem{ruchansky2017csi}
+Natali Ruchansky, Sungyong Seo, Yan Liu.
+\newblock CSI: A Hybrid Deep Model for Fake News Detection.
+\newblock In \emph{Proceedings of CIKM 2017}, pages 797--806, 2017.
+
+\bibitem{monti2019fakenews}
+Federico Monti, Fabrizio Frasca, Davide Eynard, Damon Mannion, Michael M. Bronstein.
+\newblock Fake News Detection on Social Media using Geometric Deep Learning.
+\newblock \emph{arXiv:1902.06673}, 2019.
+
+\bibitem{wang2017liar}
+William Yang Wang.
+\newblock ``Liar, Liar Pants on Fire'': A New Benchmark Dataset for Fake News Detection.
+\newblock In \emph{Proceedings of ACL 2017}, pages 422--426, 2017.
+
+\bibitem{rashkin2017truthful}
+Hannah Rashkin, Eunsol Choi, Jin Yea Jang, Svitlana Volkova, Yejin Choi.
+\newblock Truth of Varying Shades: Analyzing Language in Fake News and Political Fact-Checking.
+\newblock In \emph{Proceedings of EMNLP 2017}, pages 2931--2937, 2017.
+
+\bibitem{lu2020gcan}
+Yi-Ju Lu, Cheng-Te Li.
+\newblock GCAN: Graph-aware Co-Attention Networks for Detecting Fake News on Social Media.
+\newblock In \emph{Proceedings of ACL 2020}, pages 1--14, 2020.
+
+\bibitem{han2020graphbased}
+Yi Han, Shanika Karunasekera, Christopher Leckie.
+\newblock Graph Neural Networks with Continual Learning for Fake News Detection from Social Media.
+\newblock \emph{arXiv:2007.03316}, 2020.
+
+\bibitem{kwon2017rumor}
+Sejeong Kwon, Meeyoung Cha, Kyomin Jung, Wei Chen, Yajun Wang.
+\newblock Prominent Features of Rumor Propagation in Online Social Media.
+\newblock In \emph{Proceedings of ICDM 2013}, pages 1103--1108, 2013.
+
+\end{thebibliography}
+\clearpage
+\thispagestyle{empty}
+
+\begin{center}
+    {\Large \bf Plagiarism Report}
+\end{center}
+
+\vspace{0.5cm}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth, height=0.85\textheight, keepaspectratio]{images/plag_report_new.png}
+    \caption*{Plagiarism Report --- 7\% Similarity}
+\end{figure}
+
+\end{document}

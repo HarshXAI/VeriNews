@@ -1,0 +1,70 @@
+%==============================%
+\chapter{Problem Definition and Objectives}
+%==============================%
+
+\noindent
+\textit{This chapter lays out the specific problem we are trying to solve, why it matters, and the concrete objectives we set for ourselves at the start of the project.}
+
+\section{Problem Definition}
+
+Fake news on social media is not a new concern, but it keeps getting worse. Every day millions of articles, posts, and shared links flood platforms like Twitter, and a non-trivial fraction of them are misleading or outright fabricated. The automated systems that exist today mostly work by reading the text of an article and trying to spot linguistic red flags---unusual word choices, sensational tone, lack of sourcing, and so on. Tools built on BERT and similar language models have gotten pretty good at this kind of textual analysis.
+
+But there is a fundamental limitation: these methods treat every article as if it exists on its own. They cannot see that a suspicious article came from the same publisher as three other debunked stories, or that it is being reshared by the same network of accounts that spread a different piece of misinformation last week, or that its sharing pattern looks nothing like what you would expect from real breaking news. In short, they miss the relational and temporal context that is often the strongest indicator of whether something is fake.
+
+\medskip
+\noindent
+\textbf{Problem Statement.} \;We want to build a system that goes beyond text-level analysis. Specifically, we need a \emph{graph-based classification framework} that models articles as nodes in a network and makes its predictions based on four kinds of information working together:
+\begin{enumerate}
+  \item \textbf{Semantic features} from Sentence-BERT embeddings that capture what an article is about,
+  \item \textbf{Structural features} like degree, centrality, and Node2Vec embeddings that describe where an article sits in the network,
+  \item \textbf{Temporal features} derived from Snowflake ID timestamps that describe \emph{how} the article spread over time, and
+  \item \textbf{Learned relational features} from GATv2 attention that let the model figure out which neighbours are most useful for classification.
+\end{enumerate}
+The final system should hit at least 94\% F1 on the FakeNewsNet benchmark, clearly show that temporal features add value through ablation experiments, and produce interpretable attention weights.
+
+\section{Project Rationale}
+
+\textbf{Why graphs?} Fake articles do not operate in isolation. They tend to cluster together---they cover similar topics, get published by overlapping sets of sources, and circulate within the same online communities. A graph captures these patterns naturally. We connect articles using four different edge types (content similarity, same source, echo chamber, high activity) so the model gets a multi-faceted view of the information landscape. The GAT attention mechanism then learns to focus on whichever connections are most informative for each prediction.
+
+\medskip
+\noindent
+\textbf{Why temporal features?} When we analysed the FakeNewsNet data, the numbers were striking. Fake articles have a median spreading duration of 481 hours versus just 65 hours for real articles---that is 7.4 times longer. But fake articles only get 0.07 tweets per hour compared to 0.76 for real ones, making them roughly 11.7 times slower. Real news spikes and fades; fake news simmers. Even a simple Random Forest trained on just our 14 temporal features hits 88.37\% F1, which tells us this signal is strong on its own. And the best part is that we extract all of this from Snowflake IDs already sitting in the dataset---no API keys, no rate limits, no extra data collection.
+
+\medskip
+\noindent
+\textbf{Why is the timing right?} Graph Transformers, GATv2 dynamic attention, and lightweight BERT variants have all matured enough in the last couple of years that we can realistically combine semantic, structural, and temporal signals into one model and train it on a standard GPU. FakeNewsNet, with its millions of embedded tweet IDs, gives us a perfect testbed for this kind of multi-signal approach.
+
+\section{Objectives}
+
+\subsection*{Primary Objectives}
+\begin{enumerate}
+  \item \textbf{Build and enrich the graph.} Start from 23,196 FakeNewsNet articles, compute BERT similarity edges, and then apply our four enrichment strategies to get a dense graph of 106,919 edges.
+  \item \textbf{Extract temporal features.} Decode 2+ million Snowflake IDs into timestamps, construct per-article spreading curves (48 bins each), and derive 14 handcrafted temporal features covering speed, burstiness, duration, and shape.
+  \item \textbf{Train a Graph Transformer.} Design a 4-layer model with GATv2 heads and a virtual node, taking in 536-dimensional feature vectors (384 BERT + 10 graph stats + 128 Node2Vec + 14 temporal).
+  \item \textbf{Hit strong performance.} Target at least 94\% weighted F1 on the test set, and prove through ablation that temporal features are responsible for a statistically significant chunk of that performance.
+  \item \textbf{Analyse attention for interpretability.} Look at the learned attention weights to measure how much fake articles attend to other fake neighbours versus real ones.
+  \item \textbf{Compare integration strategies.} Test feature concatenation, dual encoder fusion, and full concatenation to find the best way to bring temporal information into the model.
+\end{enumerate}
+
+\section{Research Hypotheses}
+
+Based on the literature gaps identified in Chapter~2 and the objectives above, we formulate two testable hypotheses centred on the role of temporal spreading dynamics in fake news detection. Each hypothesis is stated in its null form (H$_0$) and alternate form (H$_1$), together with the statistical test that will be used for validation and the expected outcome if the alternate hypothesis holds. The results of these tests are reported in Chapter~6 (Section~\ref{sec:hypothesis-validation}).
+
+\subsection{H1: Temporal Features Provide Significant Classification Uplift}
+
+\begin{itemize}
+  \item[\textbf{H$_{1,0}$}:] Appending 14 temporal spreading features to the node feature vector does \emph{not} improve the weighted F1-score of the Graph Transformer model ($\text{F1}_{\text{with-temporal}} \leq \text{F1}_{\text{without-temporal}}$).
+  \item[\textbf{H$_{1,1}$}:] Temporal features \emph{significantly improve} the weighted F1-score ($\text{F1}_{\text{with-temporal}} > \text{F1}_{\text{without-temporal}}$).
+\end{itemize}
+\textbf{Test:} Ablation study comparing the Graph Transformer trained on 522-dimensional features (BERT + graph stats + Node2Vec) against the same model trained on 536-dimensional features (with temporal). Both variants use identical architecture, seeds, splits, and early stopping protocol to ensure a fair comparison.\\
+\textbf{Expected Outcome:} The temporal-augmented model should achieve at least 1--3 percentage points higher F1, with a pronounced improvement in fake news recall---indicating that how articles spread over time carries discriminative power that content and structural features alone cannot capture.
+
+\subsection{H2: Fake and Real News Have Distinct Temporal Signatures}
+
+\begin{itemize}
+  \item[\textbf{H$_{2,0}$}:] There is \emph{no statistically significant difference} between the distributions of temporal spreading features for fake and real news articles ($\mu_{\text{fake}} = \mu_{\text{real}}$ for each feature).
+  \item[\textbf{H$_{2,1}$}:] Fake and real news exhibit \emph{significantly different} temporal spreading characteristics ($\mu_{\text{fake}} \neq \mu_{\text{real}}$ for at least some features).
+\end{itemize}
+\textbf{Test:} Two-sided Mann--Whitney U test applied independently to each of the 14 temporal features, with the significance level set at $\alpha = 0.05$ (Bonferroni-corrected to $\alpha' = 0.05/14 = 0.0036$).\\
+\textbf{Expected Outcome:} All or most features should show $p < 0.001$, with particularly strong separation in spread duration, propagation speed, and late-activity ratio---consistent with the literature finding that fake news ``simmers'' while real news ``spikes.''
+

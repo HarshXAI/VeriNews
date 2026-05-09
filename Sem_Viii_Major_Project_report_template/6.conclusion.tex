@@ -1,0 +1,94 @@
+\chapter{Conclusion and Future Scope}
+\label{ch:conclusion}
+
+\noindent
+This final chapter pulls together what we accomplished, what we learned, where the limitations are, and what could come next.
+
+\section{Summary}
+\label{sec:conclusion-summary}
+
+\textbf{What we built.} We put together a full pipeline for detecting fake news that does not just look at what an article says, but also at how it connects to other articles and how it spread over time. Starting from 23,196 articles in the FakeNewsNet benchmark, we constructed a graph with 106,919 edges capturing four different kinds of relationships between articles. We also decoded more than two million Twitter Snowflake IDs to get exact timestamps for when articles were shared, and from those timestamps we computed 14 features describing each article's spreading pattern.
+
+\medskip
+\noindent
+\textbf{What we achieved.} The final model---a four-layer Graph Transformer with GATv2 attention and a virtual node---reaches \textbf{94.80\% weighted F1} and \textbf{94.83\% accuracy}. That is 2.86 points better than our best baseline without temporal features. The biggest improvement shows up in fake news recall, which jumps by 11.7 percentage points. We also found a clear echo chamber pattern in the attention weights: fake articles send about 70.5\% of their attention to other fake neighbours.
+
+\medskip
+\noindent
+\textbf{Why it matters.}
+\begin{itemize}
+  \item The 94.80\% F1 is competitive with recent graph-based detection methods on this benchmark.
+  \item The temporal findings are practically useful: if an article has been circulating slowly for weeks through low-credibility channels (the ``slow burn'' pattern), that alone is a strong red flag. Fake news spreads 7.4$\times$ longer but 11.7$\times$ slower than real news.
+  \item The attention analysis is not just a curiosity---it gives moderators a concrete reason for why the model flagged something, which is much more useful than a bare confidence score.
+  \item Everything runs on data already in the dataset. We do not need API keys, rate limits, or real-time data feeds to extract temporal features.
+\end{itemize}
+
+\section{Limitations}
+\label{sec:limitations}
+
+\textbf{Dataset bias.} FakeNewsNet is English-only and skewed heavily toward entertainment news from GossipCop (about 95\% of articles). We have no evidence the model would generalise to political misinformation in other languages or cultural contexts without retraining.
+
+\medskip
+\noindent
+\textbf{Twitter-specific timestamps.} The Snowflake decoding trick only works for Twitter IDs from a specific era (roughly 2010--2018 in our data). Applying this to other platforms would require a different timestamp recovery strategy.
+
+\medskip
+\noindent
+\textbf{Static graph.} We build the graph once and train on it. In the real world, misinformation networks change constantly as new articles appear and old ones get debunked. Our model does not account for this dynamic evolution.
+
+\medskip
+\noindent
+\textbf{Class imbalance.} Even with class-weighted loss, the 3:1 ratio of real to fake articles means the model has seen a lot more real news during training. This probably explains why fake news recall (87.7\%) lags behind real news recall (97.2\%).
+
+\medskip
+\noindent
+\textbf{Manual feature design.} We hand-designed all 14 temporal features based on our understanding of information diffusion. An automated feature learning approach might find patterns we missed.
+
+\section{Future Work}
+\label{sec:future-work}
+
+\textbf{Going multilingual and cross-platform.}
+\begin{itemize}
+  \item Swap in multilingual BERT (mBERT or XLM-RoBERTa) to handle non-English content.
+  \item Figure out timestamp extraction for other platforms (Reddit, Facebook, WhatsApp).
+  \item Test whether a model trained on entertainment news transfers to political or health misinformation.
+\end{itemize}
+
+\noindent
+\textbf{Making the graph dynamic.}
+\begin{itemize}
+  \item Instead of one static graph, process a sequence of graph snapshots to capture how the network evolves over time (temporal GNNs).
+  \item Add timestamps to edges so the attention mechanism can distinguish between early and late connections.
+\end{itemize}
+
+\noindent
+\textbf{Real-time detection.}
+\begin{itemize}
+  \item Build a streaming version that adds new articles as nodes on the fly, constructs edges incrementally, and produces predictions within minutes.
+  \item Study early detection: how fast can the model flag fake news if it only sees the first few hours of spreading data?
+\end{itemize}
+
+\noindent
+\textbf{Learning temporal features automatically.}
+\begin{itemize}
+  \item Try replacing our handcrafted features with a 1D-CNN or small transformer that learns directly from the 48-bin curves.
+  \item Use attention over temporal bins to find out which phase of the spreading process matters most.
+\end{itemize}
+
+\noindent
+\textbf{Robustness testing.}
+\begin{itemize}
+  \item Check what happens if someone tries to game the system by injecting fake edges or artificially speeding up the sharing of a fake article.
+  \item Test how the model holds up when some of the training labels are wrong.
+\end{itemize}
+
+\noindent
+\textbf{Better explanations and deployment.}
+\begin{itemize}
+  \item Generate natural language explanations for each prediction, something like ``This article was flagged because it has been spreading slowly for three weeks through a cluster of sources associated with other debunked content.''
+  \item Package the model as a browser plugin or API that gives credibility scores when users encounter shared news articles.
+\end{itemize}
+
+\medskip
+\noindent
+\textbf{Final thought.} The core insight of this project is simple but powerful: \emph{how} news spreads tells you almost as much as \emph{what} it says. Fake news has a distinctive temporal fingerprint---it simmers rather than spikes, it lingers rather than fades, and it circulates within echo chambers that reinforce its own narrative. By combining this temporal signal with graph structure and semantic content, we built a detector that is both accurate and interpretable. We hope future work extends these ideas to more languages, more platforms, and eventually real-time deployment.

@@ -1,0 +1,46 @@
+\chapter{Introduction}
+
+\section{Introduction}
+
+This chapter covers the background of our project on fake news propagation detection. We start with how misinformation has grown into a pressing issue on social media, explain why we chose a graph-based approach with temporal features, list what we actually built, and finish with a roadmap of the rest of this report.
+
+\section{Project Overview}
+Social media has changed the way people get their news. Platforms like Twitter, Facebook, and WhatsApp make it easy for anyone to share stories with thousands of people in minutes. The problem is that false stories travel just as easily---sometimes even faster---than accurate reporting. We have seen fake news influence elections, fuel vaccine hesitancy, and damage public trust in institutions. Manual fact-checking simply cannot keep up with the sheer volume of content posted online every day, which is why researchers have been working on automated detection systems.
+
+Most early approaches treated this as a standard text classification problem. They would feed article text into a neural network---a CNN, an LSTM, or more recently a BERT-based model---and try to predict whether the article was fake or real based on its writing style alone. These methods work reasonably well when the language itself is suspicious, but they completely ignore the bigger picture: \emph{how} the article spreads, \emph{who} shares it, and \emph{what else} gets shared alongside it. A fake article might use perfectly normal language but still be identifiable because it travels through a network of known misinformation accounts and keeps getting reshared weeks after real news about the same topic has died down.
+
+Our project tackles these gaps head-on. We model the entire FakeNewsNet dataset of 23,196 articles as a graph, where each article is a node with a Sentence-BERT embedding and edges connect articles that are related by content, source, or sharing patterns. We then add something that, to our knowledge, has not been tried before on this benchmark: we decode Twitter Snowflake IDs to recover exact timestamps for over two million tweets, and we use those timestamps to compute 14 temporal features that capture how each article spread over time. A \textbf{Graph Transformer} with \textbf{GATv2} attention processes this enriched graph and achieves \textbf{94.80\% F1-score}---a noticeable jump from the 91.94\% we got without the temporal features.
+
+\section{Motivation}
+\paragraph{Technical Motivation.}
+Standard text classifiers look at each article in isolation. They have no way of knowing that an article is surrounded by other suspicious content or that it came from a source that has published several debunked stories before. GNNs fix this by letting information flow between connected articles, but vanilla GCNs treat every neighbour equally. GATs go a step further by learning attention weights---essentially letting the model decide which neighbours matter most for a given classification. This is not just a performance trick; the attention weights themselves are interpretable. In our experiments, we found that fake articles pay roughly 70\% of their attention to other fake neighbours, which is a measurable echo chamber effect that we think has real implications for content moderation.
+
+\paragraph{Temporal Motivation.}
+There is a well-known observation in the literature that fake and real news spread differently over time. Real breaking news tends to spike quickly and then fade, while fake stories often have a slow burn---they keep getting shared in small waves over days or weeks. We wanted to test whether encoding these patterns explicitly as features would help a graph model. It turns out it does, and by a significant margin. Our 14 temporal features alone can classify articles at 88.37\% F1 using just a Random Forest, and when we plug them into the full graph model they add 2.86 points of F1 on top of everything else.
+
+\paragraph{Practical Motivation.}
+On the practical side, platforms and moderators need tools that do more than just flag content as suspicious. They need to know \emph{why} something got flagged. Our system can point to specific propagation patterns---like ``this article has been spreading slowly for three weeks through a cluster of low-credibility sources''---which is far more useful than a bare probability score. The fact that we extract all our temporal data from tweet IDs already present in the dataset, without needing any API calls, also makes the approach easy to reproduce and deploy.
+
+\section{Project Outcome}
+Here is what we built over the course of this project:
+\begin{itemize}
+  \item A \textbf{graph of 23,196 news articles} with 106,919 edges based on four types of relationships (content similarity, shared source, echo chamber, and high-activity connections).
+  \item A \textbf{temporal extraction pipeline} that takes 2,063,442 raw Twitter Snowflake IDs and turns them into millisecond-precision timestamps, 48-bin spreading curves, and 14 statistical features per article. All 14 features show highly significant differences ($p < 0.001$) between the fake and real classes.
+  \item A \textbf{Graph Transformer model} with GATv2 attention heads and a virtual node, taking in 536-dimensional feature vectors (384 BERT + 10 graph stats + 128 Node2Vec + 14 temporal). It reaches \textbf{94.80\% weighted F1} and \textbf{94.83\% accuracy} on the test set.
+  \item An \textbf{attention analysis} showing that fake articles direct 70.5\% of their learned attention toward other fake neighbours, quantifying the echo chamber effect.
+  \item An \textbf{interactive dashboard} for browsing predictions, node rankings, and attention flows.
+\end{itemize}
+
+\section{Organisation of the Report}
+The rest of this report is laid out as follows. Chapter~2 reviews the relevant literature on fake news detection, GNNs, temporal analysis, and transformer models, and identifies the gaps our work addresses. Chapter~3 states the problem formally and lists our objectives. Chapter~4 covers data collection from FakeNewsNet and the preprocessing steps we applied, including BERT embedding generation. Chapter~5 is the core methodology chapter---it walks through graph construction, the four enrichment strategies, temporal feature engineering, and the Graph Transformer architecture in detail. Chapter~6 presents all our experimental results: the model evolution, confusion matrices, temporal signal analysis, and the echo chamber attention findings. Finally, Chapter~7 wraps up with conclusions, limitations, and ideas for future work.
+
+\section{Scope and Positioning}
+This project sits at the crossroads of NLP and graph-based deep learning for misinformation detection. Unlike text-only classifiers, we bring in network topology and temporal spreading patterns alongside semantic content. While other groups have applied GNNs to fake news before, our work stands out in three specific ways: (i)~we recover temporal features from Snowflake IDs without any external API, (ii)~we use a Graph Transformer with a virtual node rather than a plain GAT, and (iii)~we provide a thorough attention analysis that quantifies the echo chamber effect in the learned representations.
+
+\section{Contributions}
+\begin{enumerate}
+  \item \textbf{Multi-signal graph:} we build a propagation graph with four distinct edge types covering content overlap, publisher linkage, echo chamber dynamics, and viral bridging.
+  \item \textbf{Temporal feature engineering:} we decode Snowflake IDs into timestamps and compute 14 features that on their own reach 88\% F1 and add 2.86 points to the full model.
+  \item \textbf{Graph Transformer architecture:} a 4-layer GATv2 model with a virtual node that achieves 94.80\% F1 on FakeNewsNet.
+  \item \textbf{Echo chamber analysis:} we show quantitatively that fake articles attend mostly to other fake content, providing interpretable evidence for moderation use cases.
+\end{enumerate}

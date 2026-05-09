@@ -1,0 +1,351 @@
+\chapter{Proposed Methodology}
+\label{ch:method}
+
+\noindent
+This chapter walks through our entire pipeline step by step: how we build and enrich the article graph, what features we extract, how we decode temporal information from tweet IDs, and how the Graph Transformer model is designed and trained.
+
+\section{Overview}
+
+Our system takes raw news articles with their social engagement metadata and produces a binary veracity classification---fake or real. Figure~\ref{fig:system_arch} illustrates the end-to-end pipeline, which comprises eight stages arranged in two rows.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{images/system_architecture.png}
+    \caption[System architecture of the proposed framework]{End-to-end pipeline of the proposed fake news detection framework. The upper row handles data ingestion through graph enrichment; the lower row covers feature augmentation, temporal analysis, model training, and final classification.}
+    \label{fig:system_arch}
+\end{figure}
+
+As shown in Figure~\ref{fig:system_arch}, the framework is divided into two rows. The \textbf{upper row} (left to right) covers the data-to-graph pathway: raw FakeNewsNet CSV files containing 23,196 articles and over 2 million tweet IDs are ingested, headlines are cleaned and encoded into 384-dimensional Sentence-BERT embeddings, a content-similarity graph is constructed over the article nodes using a cosine similarity threshold of $\tau = 0.7$, and the graph is densified from approximately 10,000 edges to 106,919 edges using four complementary enrichment strategies. The \textbf{lower row} contains two parallel branches that converge at a feature concatenation step: \emph{Branch~A} (Feature Augmentation) computes 10 graph-topological statistics and 128-dimensional Node2Vec structural embeddings from the enriched graph, while \emph{Branch~B} (Temporal Feature Extraction) decodes Twitter Snowflake IDs into millisecond-precision timestamps and derives 14 handcrafted temporal features. These two branches merge at the Feature Concatenation block, producing a 536-dimensional feature vector per node ($384 + 10 + 128 + 14$). The concatenated features and the enriched graph are then fed into a 4-layer Graph Transformer with GATv2 attention and a virtual node (7.05M parameters), which produces the final fake-or-real classification. The data is split into training (70\%), validation (15\%), and test (15\%) sets using a fixed stratified split (seed 314). A key design decision visible in the diagram is that the temporal branch runs \emph{in parallel} with the graph feature branch---the two are only fused at the concatenation step, keeping the pipeline modular.
+
+\noindent The following description corresponds to the eight blocks shown in the figure, proceeding left-to-right and top-to-bottom:
+
+\begin{enumerate}
+  \item \textbf{Raw CSV Data (FakeNewsNet).}
+  The pipeline begins with four CSV files from the FakeNewsNet repository: \texttt{gossipcop\_fake}, \texttt{gossipcop\_real}, \texttt{politifact\_fake}, and \texttt{politifact\_real}. Each file contains an article identifier, the publication URL, the headline text, and a tab-separated list of Twitter Snowflake IDs representing tweets that shared the article. In total, the raw input comprises 23,196 articles and over 2 million tweet IDs.
+
+  \item \textbf{Text Preprocessing \& BERT Embeddings.}
+  Headlines are cleaned (lowercased, special characters stripped, whitespace collapsed) and then encoded using the \texttt{all-MiniLM-L6-v2} Sentence-BERT model. This produces a 384-dimensional dense vector per article that captures its semantic content. Semantically related headlines---even if worded differently---are mapped close to each other in embedding space.
+
+  \item \textbf{Graph Construction (Cosine Similarity).}
+  Each article becomes a node in a propagation graph, and initial edges are established between node pairs whose BERT embeddings have a cosine similarity exceeding the threshold $\tau = 0.7$. This yields approximately 10,000 edges with an average degree of 0.86 per node.
+
+  \item \textbf{Graph Enrichment (4 Edge Types).}
+  The initial graph is far too sparse for effective message passing, so we enrich it using four complementary edge construction strategies: content similarity edges (95,325 edges at threshold 0.75), same-source edges ($\sim$1,000), echo chamber edges ($\sim$10,000 linking same-label, high-similarity articles), and high-activity edges (594 linking viral nodes). After enrichment the graph contains 106,919 edges and an average degree of 9.22.
+
+  \item \textbf{Feature Augmentation (Graph Stats + Node2Vec).}
+  Ten graph-topological statistics (degree, PageRank, clustering coefficient, etc.)\ and 128-dimensional Node2Vec structural embeddings are computed for each node and concatenated with the BERT features, expanding the feature vector from 384 to 522 dimensions.
+
+  \item \textbf{Temporal Feature Extraction (Snowflake ID Decoding).}
+  In parallel to the graph pipeline, each article's Snowflake tweet IDs are bit-shifted to extract millisecond-precision timestamps. From the resulting timestamp sequences, 48-bin spreading curves are constructed and distilled into 14 handcrafted temporal features (spread duration, propagation speed, burstiness, early/late activity ratios, etc.). These 14 features are appended to the node vector, bringing the final dimensionality to 536.
+
+  \item \textbf{Graph Transformer Model (GATv2 + Virtual Node).}
+  The enriched graph and 536-dimensional feature vectors are processed by a 4-layer Graph Transformer. Each layer applies 8-head GATv2 dynamic attention over the local neighbourhood, followed by a virtual node update that provides global context. Layer normalisation and residual connections ensure stable training. The model has 7,057,666 trainable parameters.
+
+  \item \textbf{Fake/Real Classification.}
+  The output head maps each node's 256-dimensional hidden representation through a two-layer MLP to produce a softmax probability over the two classes. The model is trained with class-weighted cross-entropy loss, Adam optimiser with cosine annealing, and early stopping on validation F1.
+\end{enumerate}
+
+\noindent The remainder of this chapter details each stage in depth, following the same order as the pipeline.
+
+% ======================================================================
+\section{Graph Construction}
+\label{sec:graph_construction}
+
+\subsection{Node Representation}
+Each of the 23,196 articles in the FakeNewsNet dataset becomes a node in the propagation graph. The initial feature vector for each node is the 384-dimensional Sentence-BERT embedding of the article's headline, capturing its semantic content. Formally, for article $i$, the node feature is:
+\begin{equation}
+\mathbf{x}_i = \text{SBERT}(\text{title}_i) \in \mathbb{R}^{384}
+\end{equation}
+
+\subsection{Edge Construction via Cosine Similarity}
+Initial edges are established between article pairs whose semantic embeddings exceed a similarity threshold. The cosine similarity between articles $i$ and $j$ is computed as:
+\begin{equation}
+\text{sim}(\mathbf{x}_i, \mathbf{x}_j) = \frac{\mathbf{x}_i \cdot \mathbf{x}_j}{\|\mathbf{x}_i\| \cdot \|\mathbf{x}_j\|}
+\end{equation}
+An undirected edge $(i, j)$ is created when $\text{sim}(\mathbf{x}_i, \mathbf{x}_j) > \tau$, where $\tau = 0.7$ is the similarity threshold. This initial construction yields approximately 10,000 edges with an average degree of 0.86 per node.
+
+\subsection{Graph Data Format}
+The graph is stored as a PyTorch Geometric \texttt{Data} object comprising:
+\begin{itemize}
+  \item $\mathbf{X} \in \mathbb{R}^{23196 \times 384}$: Node feature matrix.
+  \item $\mathbf{E} \in \mathbb{Z}^{2 \times |E|}$: Edge index matrix (COO format).
+  \item $\mathbf{y} \in \{0,1\}^{23196}$: Node labels (0 = fake, 1 = real).
+  \item Train/validation/test masks following an 80/10/10 split.
+\end{itemize}
+
+% ======================================================================
+\section{Graph Enrichment}
+\label{sec:enrichment}
+
+The initial graph produced by cosine similarity alone is extremely sparse---the average node has less than one connection (degree 0.86). That is nowhere near dense enough for message passing to work well in a GNN. So we enrich the graph using four additional edge construction strategies, each targeting a different aspect of how news propagates in the real world.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/graph_enrichment.png}
+    \caption[Graph enrichment: before vs after]{Comparison of graph structure before and after enrichment. The enrichment process introduces four edge types, increasing the edge count by 10.7$\times$ from approximately 10,000 to 106,919.}
+    \label{fig:enrichment}
+\end{figure}
+
+\subsection{Content Similarity Edges (Type 1)}
+We connect any two articles whose BERT embeddings have a cosine similarity above 0.75, and we use the actual similarity value as the edge weight. The intuition is straightforward: articles about the same event or pushing the same narrative should be linked. This is by far the largest contributor, adding 95,325 edges to the graph.
+
+\subsection{Same-Source Edges (Type 2)}
+Articles originating from the same publisher domain are connected, capturing source credibility patterns. Since prolific sources may generate very large cliques, the connections are limited to the top-$k$ temporally proximate pairs per source. This strategy adds approximately 1,000 edges.
+
+\subsection{Echo Chamber Edges (Type 3)}
+This one is a bit more targeted: we only connect articles that have the \emph{same} veracity label \emph{and} a content similarity above 0.8. The edge weights are set higher than normal to reflect the tight coupling. The idea is to model the echo chamber effect where fake articles tend to cite and reinforce each other's narratives. This adds roughly 10,000 edges.
+
+\subsection{High-Activity Edges (Type 4)}
+Finally, we connect all nodes whose degree sits above the 95th percentile of the degree distribution, regardless of what they are about or whether they are fake or real. The reasoning here is that highly viral articles---whatever their veracity---tend to co-circulate in the same public conversations and linking them helps the model reason about viral dynamics. This adds a modest 594 edges.
+
+\subsection{Enrichment Impact}
+Table~\ref{tab:enrichment} summarises the effect of enrichment on graph density.
+
+\begin{table}[H]
+\centering
+\caption{Graph statistics before and after enrichment.}
+\label{tab:enrichment}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{Metric} & \textbf{Before} & \textbf{After} & \textbf{Change} \\
+\hline
+Nodes       & 23,196  & 23,196  & ---        \\
+Edges       & $\sim$10,000 & 106,919 & $+10.7\times$ \\
+Avg.\ Degree & 0.86    & 9.22    & $+10.7\times$ \\
+Density     & 0.000037 & 0.000397 & $+10.7\times$ \\
+\hline
+\end{tabular}
+\end{table}
+
+% ======================================================================
+\section{Feature Augmentation}
+\label{sec:features}
+
+Beyond the 384-dimensional BERT embeddings, two categories of structural features are appended to each node's feature vector.
+
+\subsection{Graph Topological Statistics (10 dimensions)}
+Ten graph-theoretic metrics are computed for each node from the enriched graph:
+\begin{enumerate}
+  \item In-degree
+  \item Out-degree
+  \item Total degree
+  \item Clustering coefficient
+  \item PageRank score
+  \item Core number
+  \item Triangle count
+  \item Local neighbourhood density
+  \item Betweenness centrality
+  \item Closeness centrality
+\end{enumerate}
+These features capture each article's structural role within the propagation network, distinguishing hub nodes (highly connected, potentially viral) from peripheral nodes (isolated, niche content).
+
+\subsection{Node2Vec Structural Embeddings (128 dimensions)}
+The Node2Vec algorithm \cite{grover2016node2vec} learns continuous node representations by optimising a neighbourhood-preserving objective through biased random walks on the graph. We configure the walk with a length of 80 steps, 10 walks per node, and an embedding dimensionality of 128. The resulting vectors encode both local community membership (homophily) and broader structural roles within the graph.
+
+After augmentation, each node possesses a 522-dimensional feature vector: $384 + 10 + 128 = 522$.
+
+% ======================================================================
+\section{Temporal Spreading Dynamics}
+\label{sec:temporal}
+
+This section covers what we think is the most important contribution of this project: extracting and using temporal spreading features from Twitter Snowflake identifiers.
+
+\subsection{Snowflake Timestamp Decoding}
+Twitter's Snowflake identifier format embeds a millisecond-precision timestamp within each 64-bit tweet identifier. The decoding formula is:
+\begin{equation}
+\text{timestamp\_ms} = (\text{tweet\_id} \gg 22) + 1288834974657
+\end{equation}
+where $\gg$ denotes a right bitwise shift by 22 positions, and the constant 1,288,834,974,657 represents Twitter's epoch offset in milliseconds (November 4, 2010). Applying this formula to the 2,063,442 tweet identifiers in the dataset yields valid timestamps for 21,695 of 23,196 articles (93.5\% coverage), spanning the period from 2010 to 2018. No external API access is required.
+
+\subsection{Temporal Curve Construction}
+Once we have timestamps for all of an article's tweets, we bin them into a 48-point normalised time series. The time range from first tweet to last tweet is divided into 48 equal intervals, and each bin holds the fraction of tweets that fell into that window. This gives us a compact representation of the article's spreading shape---did it spike early and die fast, or did it spread slowly and persistently?
+
+\subsection{Handcrafted Temporal Features (14 dimensions)}
+Fourteen features are computed from each article's timestamp distribution to quantify different aspects of its spreading behaviour:
+
+\begin{enumerate}
+  \item \textbf{Spread duration} (hours): total time from first to last tweet.
+  \item \textbf{Propagation speed} (tweets/hour): average sharing velocity.
+  \item \textbf{Burstiness}: coefficient of variation of inter-tweet intervals, measuring coordination versus organic spread.
+  \item \textbf{Early ratio}: fraction of tweets occurring in the first 25\% of the article's lifespan.
+  \item \textbf{Late ratio}: fraction of tweets in the last 25\%.
+  \item \textbf{Early-to-late ratio}: balance between initial and sustained activity.
+  \item \textbf{Peak bin position}: normalised position (0--1) of the bin with maximum activity.
+  \item \textbf{Temporal entropy}: Shannon entropy of the bin distribution, measuring uniformity of spread.
+  \item \textbf{Mean inter-tweet interval} (hours).
+  \item \textbf{Standard deviation of intervals} (hours).
+  \item \textbf{Median inter-tweet interval} (hours).
+  \item \textbf{Interval skewness}: asymmetry of the interval distribution.
+  \item \textbf{Log tweet count}: logarithm of total tweets (proxy for virality).
+  \item \textbf{First-half acceleration}: ratio of tweet rate in the first half to the second half.
+\end{enumerate}
+
+\subsection{Temporal Signal Validation}
+All 14 features exhibit statistically significant differences between fake and real news ($p < 0.001$ for every feature). Key findings include:
+
+\begin{table}[H]
+\centering
+\caption{Comparison of selected temporal features between fake and real news.}
+\label{tab:temporal_signal}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{Feature} & \textbf{Fake (median)} & \textbf{Real (median)} & \textbf{Ratio} \\
+\hline
+Spread duration (hours)   & 481   & 65   & 7.4$\times$ \\
+Propagation speed (tw/hr) & 0.07  & 0.76 & 11.7$\times$ \\
+Late activity ratio       & 23.3\% & 8.2\% & 2.8$\times$ \\
+Mean interval (hours)     & 337   & 54   & 6.3$\times$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]{images/temporal_curves.png}
+    \caption[Temporal spreading: fake vs real news]{Average temporal spreading curves for fake (red, dashed) and real (blue, solid) news articles. Real news exhibits a sharp initial burst followed by rapid decay, while fake news shows a lower peak with a sustained long tail.}
+    \label{fig:temporal_curves}
+\end{figure}
+
+A Random Forest classifier trained solely on the 14 temporal features achieves 88.37\% F1-score, confirming the discriminative strength of the temporal signal independently of content or graph features.
+
+\subsection{Feature Integration}
+The 14 normalised temporal features are concatenated with the existing node features, yielding a final 536-dimensional representation per node:
+\begin{equation}
+\mathbf{x}_i^{\text{final}} = [\underbrace{\mathbf{x}_i^{\text{BERT}}}_{384} \| \underbrace{\mathbf{x}_i^{\text{graph}}}_{10} \| \underbrace{\mathbf{x}_i^{\text{N2V}}}_{128} \| \underbrace{\mathbf{x}_i^{\text{temp}}}_{14}] \in \mathbb{R}^{536}
+\end{equation}
+
+% ======================================================================
+\section{Model Architecture}
+\label{sec:model}
+
+The classification model is a \textbf{Graph Transformer} that combines local neighbourhood attention, global context aggregation through a virtual node, and a classification head. Figure~\ref{fig:model_arch} provides a detailed view of the architecture.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{images/model_architecture.png}
+    \caption[Graph Transformer model architecture]{Architecture of the Graph Transformer with virtual node. The 536-dimensional input features are projected to a 256-dimensional hidden space and processed through four Graph Transformer layers, each comprising GATv2 multi-head attention, virtual node update, and residual connections.}
+    \label{fig:model_arch}
+\end{figure}
+
+Referring to Figure~\ref{fig:model_arch}, the data flow proceeds from the bottom of the diagram to the top. At the very bottom, the \textbf{input block} shows the 536-dimensional node features entering the model; these comprise 384 BERT language features, 10 graph statistics (centralities, degree), 128 Node2Vec context embeddings, and 14 temporal dynamic features. The \textbf{Linear Projection layer} ($536 \to 256$) immediately above maps these heterogeneous features into a uniform 256-dimensional hidden space, ensuring that all four feature families contribute on a comparable scale.
+
+The projected representations then enter the central \textbf{Graph Transformer Layer} block, which is repeated four times (labelled $\times 4$ in the figure). Within each layer, three operations are applied sequentially. First, the \textbf{GATv2 Multi-Head Attention} module (8 heads) computes dynamic attention coefficients between every node and its graph neighbours, allowing each node to selectively aggregate information from the most relevant connections. Second, the \textbf{Virtual Node Update} module collects the mean of all node representations and projects it through an MLP to produce a global context vector. This virtual node acts as a ``super-node'' that is connected to every article in the graph, solving the limited receptive field problem inherent in standard message-passing networks: even after a single layer, every node has access to a summary of the entire graph. Third, the \textbf{Add \& Norm} block applies a residual connection (adding the layer input $\mathbf{H}_{l-1}$ to the output $\mathbf{H}_l$) followed by layer normalisation, which stabilises gradient flow across the four stacked layers. The \textbf{Dense Connection} arrows on the left side of the diagram show that the virtual node receives updated information from every layer and broadcasts it back, maintaining a continuous bidirectional flow of global context.
+
+After the fourth transformer layer, the final node representations $\mathbf{H}_o$ exit the transformer stack and are passed to the \textbf{Output Head}: a two-layer MLP that projects from 256 dimensions to 256 (with GELU activation and dropout) and then from 256 to 2. The topmost block in the diagram, \textbf{Softmax $\to$ Fake/Real}, converts these two raw logits into calibrated probabilities for the fake and real classes, producing the final prediction.
+
+The subsections below formalise each of these components mathematically.
+
+\subsection{Input Projection}
+The 536-dimensional input features are projected to a uniform hidden dimension $d = 256$ through a linear transformation:
+\begin{equation}
+\mathbf{h}_i^{(0)} = \mathbf{W}_{\text{proj}} \mathbf{x}_i^{\text{final}} + \mathbf{b}_{\text{proj}}, \quad \mathbf{W}_{\text{proj}} \in \mathbb{R}^{256 \times 536}
+\end{equation}
+
+\subsection{Graph Transformer Layers}
+The model comprises four Graph Transformer layers, each performing three operations sequentially:
+
+\paragraph{Local Attention (GATv2).}
+Each node attends to its neighbours using the GATv2 mechanism with $K = 8$ attention heads. For node $i$ attending to neighbour $j$ in head $k$:
+\begin{equation}
+\alpha_{ij}^{(k)} = \frac{\exp\!\big(\mathbf{a}^{(k)\top} \text{LeakyReLU}\big(\mathbf{W}^{(k)} [\mathbf{h}_i \| \mathbf{h}_j]\big)\big)}{\displaystyle\sum_{m \in \mathcal{N}(i)} \exp\!\big(\mathbf{a}^{(k)\top} \text{LeakyReLU}\big(\mathbf{W}^{(k)} [\mathbf{h}_i \| \mathbf{h}_m]\big)\big)}
+\end{equation}
+where $\mathbf{W}^{(k)}$ and $\mathbf{a}^{(k)}$ are learnable parameters and $\mathcal{N}(i)$ denotes the neighbourhood of node $i$. The multi-head outputs are concatenated:
+\begin{equation}
+\mathbf{h}_i^{\text{att}} = \big\|_{k=1}^{K} \sum_{j \in \mathcal{N}(i)} \alpha_{ij}^{(k)} \mathbf{W}^{(k)} \mathbf{h}_j
+\end{equation}
+
+\paragraph{Virtual Node Update.}
+A virtual node $\mathbf{v}$ aggregates information from all nodes in the graph to serve as a global context conduit, addressing the limited receptive field of standard message-passing architectures:
+\begin{equation}
+\mathbf{v}^{(\ell+1)} = \text{MLP}\bigg(\frac{1}{N}\sum_{i=1}^{N} \mathbf{h}_i^{(\ell)}\bigg)
+\end{equation}
+The virtual node's representation is then broadcast back to all nodes:
+\begin{equation}
+\mathbf{h}_i^{(\ell+1)} = \text{MLP}\big([\mathbf{h}_i^{\text{att}} \| \mathbf{v}^{(\ell+1)}]\big)
+\end{equation}
+
+\paragraph{Residual Connections and Normalisation.}
+Each layer applies layer normalisation and residual connections to stabilise training:
+\begin{equation}
+\mathbf{h}_i^{(\ell+1)} = \text{LayerNorm}\big(\mathbf{h}_i^{(\ell)} + \mathbf{h}_i^{(\ell+1)}\big)
+\end{equation}
+
+\subsection{Output Head}
+After four transformer layers, the final node representations pass through a two-layer MLP classification head:
+\begin{equation}
+\hat{y}_i = \text{softmax}\big(\mathbf{W}_2 \cdot \text{GELU}(\mathbf{W}_1 \mathbf{h}_i^{(4)} + \mathbf{b}_1) + \mathbf{b}_2\big)
+\end{equation}
+where $\hat{y}_i \in \mathbb{R}^2$ contains the predicted probabilities for the fake and real classes. The total model contains \textbf{7,057,666 trainable parameters}.
+
+% ======================================================================
+\section{Training Procedure}
+\label{sec:training}
+
+\subsection{Loss Function}
+The model is trained using cross-entropy loss with class weights to address the imbalanced label distribution:
+\begin{equation}
+\mathcal{L} = -\sum_{i \in \mathcal{V}_{\text{train}}} \sum_{c \in \{0,1\}} w_c \cdot y_{i,c} \log \hat{y}_{i,c}
+\end{equation}
+where $w_c$ is the inverse frequency weight for class $c$.
+
+\subsection{Optimisation}
+\begin{itemize}
+  \item \textbf{Optimiser:} Adam with learning rate $\eta = 10^{-3}$ and weight decay $5 \times 10^{-4}$.
+  \item \textbf{Scheduler:} Cosine annealing with minimum learning rate $\eta_{\min} = 10^{-6}$.
+  \item \textbf{Gradient clipping:} Maximum gradient norm of 1.0.
+  \item \textbf{Early stopping:} Training halts when validation F1-score does not improve for 20 consecutive evaluation cycles (checked every 5 epochs).
+\end{itemize}
+
+\subsection{Training Progression}
+In practice the model converges around epoch 55, where validation F1 hits 94.18\%. We let training continue and early stopping kicks in at epoch 75. The training loss drops from 0.69 at the start (basically random guessing on a binary task) down to 0.09 at the best checkpoint.
+
+% ======================================================================
+\section{Alternative Temporal Integration Approaches}
+\label{sec:approaches}
+
+Three approaches for incorporating temporal information were evaluated:
+
+\begin{table}[H]
+\centering
+\caption{Comparison of temporal integration approaches.}
+\label{tab:approaches}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|p{0.3\textwidth}|p{0.35\textwidth}|c|c|}
+\hline
+\textbf{Approach} & \textbf{Description} & \textbf{F1 (\%)} & \textbf{Acc.\ (\%)} \\
+\hline
+A: Feature Concatenation & 522 graph + 14 temporal = 536 dims & \textbf{94.80} & \textbf{94.83} \\
+\hline
+B: Dual Encoder Fusion & Graph branch (256d) + Temporal CNN (32d) + MLP (32d) = 320d & 94.24 & 94.31 \\
+\hline
+C: Full Concatenation & 522 graph + 14 features + 48 curves = 584 dims & 94.71 & 94.74 \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent The simplest approach---just appending 14 numbers to each node's feature vector---actually works best. It turns out that those 14 features already capture the temporal signal effectively; the raw 48-bin curves (Approach~C) do not add much on top, and the dual encoder (Approach~B) just adds complexity without paying for itself.
+
+% ═══════════════════════════════════════════════════════════════════════
+\section{Novelty of the Proposed Work}
+\label{sec:novelty}
+% ═══════════════════════════════════════════════════════════════════════
+
+Having described the full methodology, we now summarise what distinguishes this work from prior approaches in the literature (Chapter~2). The novelty of the proposed framework lies in four specific contributions that, to our knowledge, have not been combined in any prior work on the FakeNewsNet benchmark:
+
+\begin{enumerate}
+  \item \textbf{Multi-edge propagation graph with four enrichment strategies.}
+  Existing GNN-based detectors typically connect articles using a single relation type---content similarity or user co-sharing. Our system constructs a richer graph by layering four complementary edge types (content similarity at $\tau = 0.7$, same-source links, echo chamber edges between nodes sharing suspicious neighbour overlap, and high-activity bridges). This increases the edge count from approximately 10,000 to 106,919, giving the attention mechanism a wider and more informative neighbourhood to aggregate over.
+
+  \item \textbf{Temporal feature engineering from Snowflake IDs without any API access.}
+  Prior temporal models require live API crawls or pre-collected cascade data. We recover millisecond-precision timestamps by decoding the 2,063,442 Snowflake IDs already present in the dataset and compute 14 handcrafted spreading features per article. This makes the temporal pipeline fully reproducible, offline, and free from API rate limits or access restrictions.
+
+  \item \textbf{Graph Transformer with virtual node for global context.}
+  Rather than using a standard GAT or GCN, we employ a 4-layer Graph Transformer with GATv2 dynamic attention, residual connections, and a virtual node that aggregates information across the entire graph at every layer. The virtual node provides global context that local message passing alone cannot capture, and is particularly useful for detecting articles whose temporal or structural patterns deviate from their local neighbourhood.
+
+  \item \textbf{Quantitative echo chamber analysis via learned attention weights.}
+  While attention-based models inherently produce interpretable weights, prior work on fake news detection has not analysed these weights to study information flow patterns. We perform a systematic attention analysis showing that fake articles direct 70.5\% of their learned attention toward other fake neighbours---a quantitative measurement of the echo chamber effect that has practical implications for content moderation and platform governance.
+\end{enumerate}
+
+\noindent Table~\ref{tab:survey_analysis} in Chapter~2 provides a detailed mapping of how these four contributions fill the gaps left by prior work across seven evaluation dimensions.

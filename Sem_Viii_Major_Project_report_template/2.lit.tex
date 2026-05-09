@@ -1,0 +1,281 @@
+\chapter{Literature Review}
+
+This chapter provides a structured survey of prior research relevant to fake news detection using graph-based and temporal methods. It is divided into two main sections. The first, \textbf{Section~2.1 (Foundational Concepts)}, covers the theoretical building blocks our work relies upon---definitions, core model families, and encoding techniques---so that readers unfamiliar with GNNs or large language models have the background needed to follow the methodology. The second, \textbf{Section~2.2 (Related Work)}, surveys specific papers that have tackled fake news detection or closely related problems, organised by methodology. This separation keeps conceptual background distinct from the survey of applied systems. Following these two sections, a consolidated summary table (Section~2.3) compares all reviewed papers side by side, and Section~2.4 synthesises the findings into a gap analysis that directly motivates our design choices.
+
+% ======================================================================
+\section{Foundational Concepts and Background}
+\label{sec:preliminaries}
+% ======================================================================
+
+\noindent
+This section introduces the core ideas and models that underpin the proposed system. Rather than reviewing competing approaches here, the goal is to establish a shared vocabulary and provide enough theoretical context for the methodology chapter to be self-contained. Each subsection explains one foundational building block and why it is relevant to fake news detection.
+
+\subsection{Fake News and Misinformation}
+Fake news refers to deliberately fabricated or misleading content presented in the style of legitimate journalism. It is distinct from satire (which does not intend to deceive) and misinformation (which may be false but not intentionally so), though the three categories often overlap in practice. The computational study of fake news has drawn on disciplines ranging from linguistics and network science to cognitive psychology and machine learning. Early automated detection systems focused on surface-level signals such as sensational vocabulary, excessive punctuation, and clickbait headline patterns \cite{shu2017fakenews}. More recent research has moved toward exploiting the \emph{relational} context of how content is produced and shared---who publishes it, which accounts amplify it, and what the temporal trajectory of its spread looks like. These dimensions are fundamentally graph- and time-structured, which motivates the approach taken in this project.
+
+\subsection{Graph Neural Networks}
+Graph Neural Networks (GNNs) extend convolutional operations from regular grids (e.g., images) to arbitrary graph structures where nodes represent entities and edges encode relationships. The core operation in most GNN variants is \emph{neighbourhood aggregation}: each node updates its representation by gathering and transforming the features of its connected neighbours, then passing the result through a non-linearity. After $K$ such rounds, every node's representation encodes information from its $K$-hop neighbourhood.
+
+The Graph Convolutional Network (GCN) introduced by Kipf and Welling \cite{kipf2017gcn} is the canonical example. It performs a symmetric, normalised aggregation where every neighbour contributes equally regardless of the nature of the edge. While effective for many tasks, uniform weighting is a limitation when some neighbours are far more informative than others---a situation that is common in heterogeneous news propagation networks. GraphSAGE \cite{hamilton2017graphsage} extended GCNs with sampling-based aggregation that scales to graphs too large to fit in memory, making it practically useful for large social media datasets.
+
+\subsection{Graph Attention Networks}
+Graph Attention Networks (GATs) \cite{velickovic2018gat} address the uniform-weighting limitation of GCNs by learning a separate attention coefficient for each edge. During aggregation, a node places higher weight on neighbours that are more informative for its current task, computed via a shared attention function applied to the pair of node features. Multiple attention heads are run in parallel and their outputs concatenated, giving the model redundancy and expressiveness.
+
+GATv2 \cite{brody2022gatv2} identifies a theoretical weakness in the original GAT formulation: under certain conditions the attention function reduces to a static ranking that cannot adapt to the query node. GATv2 reformulates the attention computation to make it genuinely dynamic, meaning the ranking of a node's neighbours changes depending on \emph{which} node is being updated. This is precisely the behaviour desired when different articles should prioritise different aspects of their neighbourhood. Our system uses GATv2 as the core attention mechanism.
+
+\subsection{Graph Transformer Architectures}
+Graph Transformers bring the self-attention paradigm from natural language processing into the graph domain. Rather than restricting attention to direct neighbours, they can in principle attend over all nodes in the graph (global attention), though this is typically made tractable through structural biases or sparse approximations. Virtual node mechanisms---where a single artificial node is connected to every real node---provide a lightweight way to achieve global context aggregation without full quadratic attention \cite{ying2021graphtransformer}. In our architecture, the virtual node aggregates information from the entire graph at each layer, functioning as a global memory that all real nodes can read from and write to.
+
+\subsection{Pre-trained Language Models for Semantic Encoding}
+BERT \cite{devlin2019bert} introduced bidirectional transformer pre-training on large text corpora, producing contextual word representations that dramatically outperformed previous NLP approaches. For our task we need \emph{sentence-level} embeddings rather than token-level ones. Sentence-BERT \cite{reimers2019sbert} achieves this by fine-tuning BERT in a Siamese network configuration with a contrastive objective, then applying mean pooling over token representations to produce a fixed-length dense vector per sentence. The resulting 384-dimensional embeddings have strong semantic similarity properties---articles covering the same event are mapped close together in vector space---making them ideal as initial node features in a propagation graph.
+
+% ======================================================================
+\section{Related Work}
+\label{sec:related-work}
+% ======================================================================
+
+\noindent
+This section surveys existing work that has directly attacked fake news detection or closely related problems such as rumour verification and misinformation spread. The goal is not just to list papers, but to understand what each approach contributes and, equally importantly, what it leaves unsolved. We organise the survey into five thematic groups, reflecting the dominant methodological paradigms in the field. Reading across these groups reveals a consistent pattern: researchers have made progress on content analysis, on propagation modelling, and on temporal analysis---but these three threads have rarely been woven together in a single system, and almost never on the FakeNewsNet benchmark with embedded temporal identifiers.
+
+\subsection{Content-Based Detection Methods}
+The earliest computational approaches to fake news detection treated the problem as standard text classification: take the words in an article and predict whether they look like something a fabricator would write. Wang \cite{wang2017liar} introduced the LIAR benchmark dataset containing 12,836 short political statements from PolitiFact, labelled with six veracity levels. He trained a series of classifiers---from logistic regression to bidirectional LSTMs---and found that even simple models could reach moderate accuracy when speaker metadata was included, though purely textual classifiers struggled. This work established a widely used evaluation benchmark but also showed the ceiling of text-only methods.
+
+Rashkin et al. \cite{rashkin2017truthful} took a linguistic angle, analysing how the language of fake news sources differs from satire and trusted reporting. They quantified features such as hedging, subjectivity, and emotional amplification, finding that different types of unreliable content have distinct stylistic signatures. While insightful, their approach requires labelled source-level data and does not scale to article-level classification across many publishers.
+
+Both of these methods share a fundamental limitation: they evaluate articles in isolation, with no information about how those articles spread or what other content they appear alongside. This is a significant gap because, as we show in subsequent chapters, the relational and temporal context of an article often carries more discriminative signal than the text itself.
+
+\subsection{Network-Based and Propagation-Based Methods}
+A second research thread models not the content of an article but the social network through which it spreads. Monti et al. \cite{monti2019fakenews} applied geometric deep learning to the propagation trees of news articles on Twitter, treating each tree as a graph of retweet events and learning features over its structure. They demonstrated that fake and real news trees are structurally distinguishable---fake news tends to produce wider, shallower cascades---and achieved competitive classification performance. However, their approach requires complete propagation trees, which are expensive to collect and unavailable for most historical datasets.
+
+Lu and Li \cite{lu2020gcan} proposed GCAN (Graph-aware Co-Attention Network), which builds two separate graph views: one representing the news article and user interactions, and another representing the retweet propagation structure. A co-attention mechanism aligns these two views. GCAN achieves strong performance on Twitter datasets but again depends on rich user-interaction data that is difficult to obtain at scale.
+
+Ma et al. \cite{ma2018rumor} modelled rumour verification as a tree-classification problem. They constructed reply trees on Twitter---where each node is a tweet and edges connect replies---and applied Tree-structured Recursive Neural Networks (Tree-RNN) to propagate information from leaves to the root, effectively summarising the conversational response to a claim. The strength of this approach is that it captures the social reaction to a story, not just its original text. The weakness is that reply trees require per-event crawling and do not generalise easily to article-level classification.
+
+\subsection{Graph Neural Networks for Fake News Detection}
+The most directly relevant prior work applies GNN-style models to news graphs. Shu et al. \cite{shu2019defend} proposed dEFEND (Explainable Fake News Detection), which builds a bipartite graph connecting news articles to user comments and applies co-attention to jointly model content and social context. A key feature of dEFEND is that it produces explanations by highlighting which comments or sentences the model focused on. However, it requires user comment text---a resource that is not available in FakeNewsNet---and does not incorporate temporal information.
+
+Nguyen et al. \cite{nguyen2020fang} introduced FANG (Fake News detection with Attributed News Graph), a framework that constructs a heterogeneous graph spanning news articles, sources, and users, then applies GAT to classify articles. FANG is closer in spirit to our approach in that it uses graph attention and a multi-entity graph, but it relies on a single type of content-based edge and does not exploit temporal propagation signals. Han et al. \cite{han2020graphbased} demonstrated that GNNs can be applied with continual learning to handle the non-stationary nature of social media news streams, achieving better adaptation to new fake news patterns over time. Their work highlights the importance of graph construction strategy, though they do not investigate temporal features.
+
+These GNN-based approaches confirm that graph structure improves detection accuracy. What they do not address is the richness of the graph itself: single-edge-type graphs capture only one aspect of the complex information ecosystem, and none of them exploits the timing information embedded in Twitter's Snowflake identifiers.
+
+\subsection{Temporal Analysis of Information Spread}
+Vosoughi et al. \cite{vosoughi2018spread} conducted what remains the most comprehensive empirical study of how true and false information diffuses on Twitter. Analysing a decade of data and approximately 126,000 news cascades, they found that false news spreads faster, reaches further, and penetrates deeper into the network than true news---and that this effect is driven primarily by human behaviour rather than bots. This landmark result established that the \emph{dynamics} of spreading carry strong veracity signal.
+
+Kwon et al. \cite{kwon2017rumor} translated this insight into predictive features, extracting time-series characteristics from tweet cascades---such as the rate of resharing at different time windows and the decay of activity after an initial burst---and showing that these temporal patterns are discriminative even with simple machine learning classifiers like Random Forests. Their features directly inspired our 14-dimensional temporal feature set, though we extend the approach by recovering timestamps from Snowflake IDs rather than requiring live API crawls.
+
+Ruchansky et al. \cite{ruchansky2017csi} built CSI (Capture, Score, Integrate), a hybrid model that feeds user engagement sequences into an LSTM to model the temporal dynamics of how users respond to an article, alongside a content encoder and a user-credibility scoring component. The integration of all three signals yields strong performance, but the temporal modelling is sequential (LSTM-based) and does not connect to any graph structure. The gap between temporal and graph modelling is precisely what we bridge in this project.
+
+\subsection{Structural Embeddings with Node2Vec}
+Grover and Leskovec \cite{grover2016node2vec} introduced Node2Vec, an algorithm that learns continuous node representations by simulating biased random walks on a graph and applying the Skip-gram objective from word2vec. The bias is controlled by two parameters: one encouraging the walk to return to recently visited nodes (BFS-like, capturing local community structure) and one encouraging exploration of distant nodes (DFS-like, capturing global structural roles). The resulting embeddings encode both local cluster membership and broader topological position.
+
+In the context of fake news detection, Node2Vec embeddings provide a structural complement to semantic content embeddings: two articles that are close in embedding space have similar positions in the propagation network, even if their textual content is different. Combined with BERT embeddings, Node2Vec captures both the \emph{what} (content) and the \emph{where} (network position) of an article. We use 128-dimensional Node2Vec embeddings as part of our 536-dimensional node feature vector.
+
+% ======================================================================
+\section{Comparative Summary of Reviewed Papers}
+\label{sec:literature-table}
+% ======================================================================
+
+\noindent
+Table~\ref{tab:literature_review_summary} below presents a consolidated view of all reviewed papers, highlighting their methodological choices and key limitations. This structured comparison makes it easier to spot patterns across the literature and to see precisely where the gaps lie that our work addresses.
+
+\begin{longtable}{|p{0.04\textwidth}|p{0.24\textwidth}|p{0.18\textwidth}|p{0.14\textwidth}|p{0.26\textwidth}|}
+\caption{Survey of reviewed papers: methods and identified limitations.} \label{tab:literature_review_summary} \\
+\hline
+\textbf{Sr.} & \textbf{Paper Title} & \textbf{Venue \& Authors} & \textbf{Methods} & \textbf{Key Limitation} \\
+\hline
+\endfirsthead
+
+\multicolumn{5}{c}{\tablename\ \thetable\ -- Continued from previous page} \\
+\hline
+\textbf{Sr.} & \textbf{Paper Title} & \textbf{Venue \& Authors} & \textbf{Methods} & \textbf{Key Limitation} \\
+\hline
+\endhead
+
+\endfoot
+
+\hline
+\endlastfoot
+
+1 & FakeNewsNet: A Data Repository with News Content, Social Context, and Spatiotemporal Information \cite{shu2020fakenewsnet} &
+Political Analysis 2020 --- Shu et al. &
+Benchmark dataset; multi-view features (content, social, spatial) &
+Provides data infrastructure but no integrated temporal--graph classification model \\
+\hline
+
+2 & Fake News Detection on Social Media: A Data Mining Perspective \cite{shu2017fakenews} &
+ACM SIGKDD Explorations 2017 --- Shu et al. &
+Survey of linguistic, network, and user-based features &
+Survey paper; no unified model combining all signal types \\
+\hline
+
+3 & Semi-Supervised Classification with Graph Convolutional Networks \cite{kipf2017gcn} &
+ICLR 2017 --- Kipf \& Welling &
+Spectral graph convolutions; layer-wise propagation rule &
+Uniform neighbour weighting; no attention or temporal signals \\
+\hline
+
+4 & Graph Attention Networks \cite{velickovic2018gat} &
+ICLR 2018 --- Veli\v{c}kovi\'c et al. &
+Multi-head masked self-attention on graph neighbours &
+Static attention function; limited expressiveness (fixed ranking per node) \\
+\hline
+
+5 & How Attentive are Graph Attention Networks? \cite{brody2022gatv2} &
+ICLR 2022 --- Brody et al. &
+Dynamic attention (GATv2); provably more expressive than GAT &
+Architecture paper; not applied to fake news or temporal data \\
+\hline
+
+6 & Do Transformers Really Perform Bad for Graph Representation? \cite{ying2021graphtransformer} &
+NeurIPS 2021 --- Ying et al. &
+Graph Transformer with spatial encoding; virtual node mechanism &
+Evaluated on molecular graphs; not applied to misinformation domains \\
+\hline
+
+7 & BERT: Pre-training of Deep Bidirectional Transformers \cite{devlin2019bert} &
+NAACL 2019 --- Devlin et al. &
+Masked language modelling; next sentence prediction &
+General-purpose text encoder; not designed for graph-structured fake news tasks \\
+\hline
+
+8 & Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks \cite{reimers2019sbert} &
+EMNLP 2019 --- Reimers \& Gurevych &
+Siamese architecture; cosine similarity fine-tuning; mean pooling &
+Text-only embedding; no graph integration or temporal dimension \\
+\hline
+
+9 & The Spread of True and False News Online \cite{vosoughi2018spread} &
+Science 2018 --- Vosoughi et al. &
+Large-scale empirical analysis of 10 years of Twitter cascades &
+Descriptive study; no predictive model or feature extraction framework \\
+\hline
+
+10 & Prominent Features of Rumour Propagation in Online Social Media \cite{kwon2017rumor} &
+ICDM 2013 --- Kwon et al. &
+Temporal feature engineering (burst rate, decay, interval stats) from cascades &
+Traditional ML classifiers only; no graph neural network component \\
+\hline
+
+11 & CSI: A Hybrid Deep Model for Fake News Detection \cite{ruchansky2017csi} &
+CIKM 2017 --- Ruchansky et al. &
+LSTM for temporal engagement; user scoring; article content encoder &
+Sequential temporal modelling; no graph structure over articles \\
+\hline
+
+12 & dEFEND: Explainable Fake News Detection \cite{shu2019defend} &
+KDD 2019 --- Shu et al. &
+Co-attention on news-comment bipartite graph &
+Requires user comment text; no temporal features; not tested on FakeNewsNet \\
+\hline
+
+13 & Rumor Detection on Twitter with Tree-structured Recursive Neural Networks \cite{ma2018rumor} &
+ACL 2018 --- Ma et al. &
+Tree-LSTM applied to tweet reply chains &
+Requires full reply tree; does not scale to article-level graph; no attention \\
+\hline
+
+14 & GCAN: Graph-aware Co-Attention Networks for Detecting Fake News \cite{lu2020gcan} &
+ACL 2020 --- Lu \& Li &
+Dual graph (user interaction + retweet propagation); co-attention fusion &
+Requires detailed user-interaction data; no temporal spreading features \\
+\hline
+
+15 & Fake News Detection on Social Media using Geometric Deep Learning \cite{monti2019fakenews} &
+arXiv 2019 --- Monti et al. &
+Spectral GNN on retweet propagation trees &
+Needs complete propagation trees; computationally expensive; hard to scale \\
+\hline
+
+16 & FANG: Leveraging Social Context for Fake News Detection Using Graph Representation \cite{nguyen2020fang} &
+CIKM 2020 --- Nguyen et al. &
+Heterogene-ous graph (news, source, user) with GAT classification &
+Single edge type; no temporal features; user-level data required \\
+\hline
+
+17 & Graph Neural Networks with Continual Learning for Fake News Detection \cite{han2020graphbased} &
+arXiv 2020 --- Han et al. &
+GCN with continual learning for non-stationary news streams &
+No attention mechanism; no temporal features; single-type graph edges \\
+\hline
+
+18 & node2vec: Scalable Feature Learning for Networks \cite{grover2016node2vec} &
+KDD 2016 --- Grover \& Leskovec &
+Biased random walks; Skip-gram structural embedding &
+Structural features only; no semantic or temporal signals \\
+\hline
+
+19 & Inductive Representation Learning on Large Graphs \cite{hamilton2017graphsage} &
+NeurIPS 2017 --- Hamilton et al. &
+Sampling-based neighbourhood aggregation (GraphSAGE) &
+No learned attention; aggregation is sampling-dependent and less interpretable \\
+\hline
+
+20 & ``Liar, Liar Pants on Fire'': A New Benchmark Dataset for Fake News Detection \cite{wang2017liar} &
+ACL 2017 --- Wang &
+Six-way classification on political statements; multi-modal speaker metadata &
+Text and metadata only; no social network or temporal propagation signals \\
+\hline
+
+\end{longtable}
+
+% ======================================================================
+\section{Gap Analysis}
+\label{sec:gap-analysis}
+% ======================================================================
+
+\noindent
+Having reviewed the literature, we now synthesise the findings to identify the specific shortcomings that the proposed approach addresses. Table~\ref{tab:survey_analysis} below maps seven evaluation dimensions---chosen to reflect the requirements of a robust fake news detection system---against each methodological family. This makes the gaps visible at a glance before we discuss them in detail.
+
+\begin{table}[ht]
+\centering
+\caption{Coverage of key capability dimensions across methodological families.}
+\label{tab:survey_analysis}
+\renewcommand{\arraystretch}{1.3}
+\setlength{\tabcolsep}{3pt}
+\small
+\begin{tabular}{|p{0.28\textwidth}|c|c|c|c|c|c|c|}
+\hline
+\textbf{Approach} & \textbf{P1} & \textbf{P2} & \textbf{P3} & \textbf{P4} & \textbf{P5} & \textbf{P6} & \textbf{P7} \\
+\hline
+\textbf{Proposed (this work)} & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+\hline
+Text-only classifiers (CNN/RNN) & $\sim$ & & $\sim$ & $\checkmark$ & & & \\
+\hline
+Propagation tree methods & $\sim$ & $\checkmark$ & $\checkmark$ & $\sim$ & & $\sim$ & $\sim$ \\
+\hline
+GCN on news graphs & $\checkmark$ & $\sim$ & $\sim$ & $\checkmark$ & $\sim$ & & $\sim$ \\
+\hline
+GAT on heterogeneous graphs & $\checkmark$ & $\checkmark$ & $\sim$ & $\checkmark$ & $\sim$ & & $\checkmark$ \\
+\hline
+Temporal cascade models (LSTM) & $\sim$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & & $\checkmark$ & $\sim$ \\
+\hline
+BERT-based content analysis & $\checkmark$ & & $\checkmark$ & $\checkmark$ & $\checkmark$ & & \\
+\hline
+Node2Vec structural embeddings & $\sim$ & $\sim$ & $\sim$ & $\checkmark$ & $\checkmark$ & & $\checkmark$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent\textit{Legend:}
+P1~=~Semantic depth;
+P2~=~Propagation modelling;
+P3~=~Temporal dynamics;
+P4~=~Scalability;
+P5~=~Reproducibility (no user-level data required);
+P6~=~Temporal feature integration with GNNs;
+P7~=~Attention-based interpretability.
+($\checkmark$ = strongly addressed; $\sim$ = partially; blank = not emphasised)
+
+\medskip
+\paragraph{Key gaps we identified.}
+\begin{itemize}
+  \item \textbf{Temporal and graph signals remain disconnected.} Graph-based models largely ignore \emph{when} articles were shared, treating the network as a static snapshot. Conversely, temporal models such as CSI \cite{ruchansky2017csi} process engagement sequences without any graph structure over articles. To our knowledge, no prior work on FakeNewsNet jointly combines fine-grained temporal features with a multi-edge propagation graph.
+  \item \textbf{Graphs are constructed too narrowly.} Most existing approaches connect articles using a single relation type---content similarity, user co-sharing, or source overlap. Real misinformation ecosystems are driven by multiple overlapping mechanisms simultaneously, and a single edge type will miss most of this structure.
+  \item \textbf{Attention weights are not analysed.} GAT-based models produce interpretable attention distributions over neighbours, but very few papers examine what those weights actually reveal. Quantifying the echo chamber effect---whether fake articles preferentially attend to other fake content---is both scientifically interesting and practically useful for moderation, yet it has not been studied on this benchmark.
+  \item \textbf{Twitter Snowflake timestamps are unused.} Every tweet identifier in the FakeNewsNet dataset encodes a millisecond-precision timestamp via Twitter's Snowflake format. Decoding these identifiers yields rich temporal information without any API calls, yet no prior work has exploited this resource.
+\end{itemize}
+
+% ======================================================================
+\section{Summary}
+% ======================================================================
+The literature reveals consistent progress along three separate tracks---text-based detection, graph-based modelling, and temporal cascade analysis---but these tracks have not been integrated. No prior work on the FakeNewsNet benchmark jointly combines (i) enriched multi-edge graph construction, (ii) temporal spreading features recovered from Snowflake identifiers, (iii) a Graph Transformer with a virtual node for global context, and (iv) attention-based echo chamber analysis. The proposed approach addresses all four gaps within a single unified framework, as detailed in the chapters that follow.

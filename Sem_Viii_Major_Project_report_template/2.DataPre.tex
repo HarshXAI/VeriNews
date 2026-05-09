@@ -1,0 +1,128 @@
+\chapter{Data Collection and Preprocessing}
+\label{ch:data}
+
+This chapter covers where our data comes from, how we cleaned and transformed it before feeding it into the graph construction and modelling stages, and a preliminary exploratory analysis of the dataset's key characteristics.
+
+\section{Data Sources}
+
+We use the \textbf{FakeNewsNet} repository \cite{shu2020fakenewsnet} as our primary dataset. It is one of the most commonly used benchmarks in fake news research and pulls together articles with their associated social media engagement data from two fact-checking services:
+
+\begin{itemize}
+    \item \textbf{GossipCop:} Covers celebrity and entertainment news. Contains 5,215 articles labelled as fake and 16,817 labelled as real.
+    \item \textbf{PolitiFact:} Focuses on political claims and policy statements. Provides 540 fake and 624 real articles.
+\end{itemize}
+
+Every article in the dataset comes with four pieces of information: a unique identifier, the original publication URL, the headline text, and a tab-separated list of Twitter Snowflake IDs for tweets that shared the article.
+
+\section{Raw Data Statistics}
+
+Table~\ref{tab:raw_stats} gives a breakdown of the dataset before we do any cleaning.
+
+\begin{table}[H]
+\centering
+\caption{Raw dataset composition by source and label.}
+\label{tab:raw_stats}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{Source} & \textbf{Fake} & \textbf{Real} & \textbf{Total} \\
+\hline
+GossipCop   & 5,215  & 16,817 & 22,032 \\
+PolitiFact  & 540    & 624    & 1,164  \\
+\hline
+\textbf{Total} & \textbf{5,755} & \textbf{17,441} & \textbf{23,196} \\
+\hline
+\end{tabular}
+\end{table}
+
+\noindent There is a clear class imbalance here: real news makes up about 75\% of the dataset. This is actually realistic---most news on real platforms is legitimate---but it does mean we need class-weighted loss during training to keep the model from ignoring the minority class.
+
+% ======================================================================
+\section{Exploratory Data Analysis}
+\label{sec:eda}
+% ======================================================================
+
+Before building any models, we conducted a preliminary exploratory analysis to understand the structure, balance, and linguistic characteristics of the dataset. This section presents two key visualisations that informed our design choices.
+
+\subsection{Class Imbalance as Proportions}
+
+Figure~\ref{fig:class_imbalance} makes the imbalance within each source more explicit by expressing counts as percentages.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.80\textwidth]{images/class_imbalance.png}
+    \caption[Class imbalance by source (percentages)]{Stacked horizontal bar chart showing the proportion of fake and real articles per source. GossipCop is heavily skewed toward real (76.3\%), while PolitiFact is near-balanced (53.6\% real).}
+    \label{fig:class_imbalance}
+\end{figure}
+
+The GossipCop imbalance (76.3\% real) directly motivates the use of class-weighted cross-entropy loss during training. Without compensation, a naive model could achieve 76\% accuracy simply by predicting every article as real. The PolitiFact sub-dataset is much more balanced and therefore more demanding for a classifier, even though it represents less than 5\% of the data.
+
+\subsection{Headline Word Count Distribution}
+
+Figure~\ref{fig:headline_dist} shows the distribution of headline lengths (in words) across fake and real articles.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\textwidth]{images/headline_length_dist.png}
+    \caption[Headline word count distribution]{Overlapping histogram of headline word counts for fake (coral) and real (teal) articles. Dashed vertical lines mark the medians. Fake headlines are slightly shorter on average (median 9 words) than real ones (median 11 words).}
+    \label{fig:headline_dist}
+\end{figure}
+
+Both distributions are right-skewed, with most headlines falling between 6 and 18 words. Fake headlines have a median length of 9 words versus 11 words for real headlines. While this 2-word difference is modest, it is statistically significant and consistent with prior findings that clickbait-style fake headlines tend to be punchier and shorter. This observation reinforces the value of using a sentence-level BERT embedding (rather than a document-level one) to capture headline semantics: the embedding needs to work well for both very short and moderately long inputs.
+
+\subsection{Summary of EDA Findings}
+
+The preliminary analysis reveals two dataset characteristics that directly shaped our modelling decisions:
+\begin{enumerate}
+    \item \textbf{Severe class imbalance} (75\% real, with GossipCop at 76.3\% real and PolitiFact near-balanced at 53.6\% real) $\Rightarrow$ class-weighted loss and stratified data splits.
+    \item \textbf{Slight headline length difference} (fake headlines are shorter on average, median 9 vs.\ 11 words) $\Rightarrow$ sentence-level BERT embedding is well-suited for the range of lengths observed.
+\end{enumerate}
+
+% ======================================================================
+\section{Preprocessing Pipeline}
+% ======================================================================
+
+Before we can build graphs or extract features, the raw CSV files need to go through four preprocessing steps.
+
+\subsection{Text Cleaning}
+We normalise all headlines with a simple cleaning pass:
+\begin{itemize}
+    \item Convert everything to lowercase.
+    \item Strip out special characters, keeping only letters, numbers, and spaces.
+    \item Collapse repeated whitespace and trim leading/trailing blanks.
+\end{itemize}
+
+\subsection{Semantic Embedding Generation}
+We run each cleaned headline through the \texttt{sentence-transformers/all-MiniLM-L6-v2} model, which is a lightweight Sentence-BERT variant designed for fast semantic similarity computation. It tokenises the text at the sub-word level, processes it through a six-layer transformer, and produces a 384-dimensional vector via mean pooling. The nice thing about these embeddings is that they map semantically related headlines close together in vector space---so ``refugee intake increase'' and ``immigration surge policy'' end up near each other even though the wording is completely different.
+
+\subsection{Label Encoding}
+Labels are inferred from the source file names (files ending in \texttt{\_fake.csv} get label 0, \texttt{\_real.csv} gets label 1). Simple but effective.
+
+\subsection{Source and Date Extraction}
+We parse the publisher domain from each article's URL (e.g., \texttt{cnn.com} becomes \texttt{cnn}) and, where the publication date is available, convert it to a Unix timestamp for potential use in temporal ordering later on.
+
+\section{Preprocessed Data Structure}
+
+After preprocessing, everything is saved as a single Parquet file: 23,196 rows, nine columns, roughly 110~MB on disk. Each record contains:
+
+\begin{itemize}
+    \item \texttt{id}: Article identifier (e.g., \texttt{politifact-10488}).
+    \item \texttt{title}: The original headline.
+    \item \texttt{title\_clean}: Cleaned version after normalisation.
+    \item \texttt{source}: Publisher domain extracted from the URL.
+    \item \texttt{label}: Binary label (0 = fake, 1 = real).
+    \item \texttt{label\_text}: Human-readable label string.
+    \item \texttt{publish\_date}: Unix timestamp (where available).
+    \item \texttt{news\_url}: Original article URL.
+    \item \texttt{embedding}: The 384-dimensional SBERT vector.
+\end{itemize}
+
+\section{Data Quality Assurance}
+
+Before moving on to graph construction, we run a few basic sanity checks:
+\begin{itemize}
+    \item Look for and remove any duplicate article IDs.
+    \item Drop articles that have no headline text at all.
+    \item Verify that every embedding vector is exactly 384 dimensions and contains no NaN or infinite values.
+    \item Log the class distribution so we know what weights to use during training.
+\end{itemize}

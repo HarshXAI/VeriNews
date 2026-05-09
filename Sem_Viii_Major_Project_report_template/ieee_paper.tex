@@ -1,0 +1,356 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{multirow}
+\usepackage{url}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Fake News Propagation Detection using Graph Attention Networks}
+
+\author{
+\IEEEauthorblockN{Dr. Ajitkumar Gudekar, Gunjan Moradiya, Harsh Kanani, and Heet Lathiya}
+\IEEEauthorblockA{
+\textit{Department of CSE (Data Science)}\\
+\textit{Dwarkadas J. Sanghvi College of Eng.}\\
+Mumbai, India\\
+\begin{tabular}{cc}
+ajitkumar.gudekar@djsce.ac.in & gunjanmoradiya77@gmail.com\\
+harshkanani80@gmail.com & heetlathiya2004@gmail.com
+\end{tabular}}
+}
+
+\maketitle
+
+%% ─────────────────────────────────────────────
+\begin{abstract}
+Identifying fabricated news stories on social platforms remains an open challenge because conventional classifiers examine each article in isolation and overlook the relational and temporal context that often distinguishes misinformation from genuine reporting. This paper presents a graph-based detection framework that models 23,196 articles from the FakeNewsNet corpus as nodes in a propagation network. Each headline is encoded into a 384-dimensional vector via Sentence-BERT, and four complementary edge-construction strategies---content similarity, publisher co-occurrence, echo-chamber linkage, and high-activity bridging---yield 106,919 connections. The node representations are further augmented with 10 graph-topological statistics, 128 Node2Vec structural embeddings, and 14 handcrafted temporal features recovered by decoding over two million Twitter Snowflake identifiers into millisecond-precision timestamps. Analysis of these timestamps reveals that fabricated articles persist roughly 7.4 times longer yet propagate approximately 11.7 times slower than legitimate ones. A four-layer Graph Transformer equipped with GATv2 multi-head attention and a virtual node for global context ingests the resulting 536-dimensional feature vectors and attains a weighted F1-score of 94.80\% (accuracy 94.83\%), surpassing the strongest non-temporal baseline by 2.86 percentage points. Inspection of the learned attention weights uncovers a measurable echo-chamber effect wherein fake articles allocate roughly 70.5\% of their attention to other fake neighbours.
+\end{abstract}
+
+\begin{IEEEkeywords}
+fake news detection, graph attention networks, temporal spreading dynamics, graph transformers, social media misinformation, BERT embeddings, node classification, FakeNewsNet
+\end{IEEEkeywords}
+
+%% ═════════════════════════════════════════════
+\section{Introduction}
+\label{sec:intro}
+
+Social media has fundamentally altered how the public consumes information. Platforms such as Twitter and Facebook enable any user to broadcast content to vast audiences within minutes, yet this openness has also created fertile ground for the rapid dissemination of fabricated stories. Documented consequences include the manipulation of electoral outcomes, the undermining of public-health campaigns, and a general erosion of institutional trust~\cite{shu2017fakenews}.
+
+Early automated countermeasures framed the task as a text-classification problem: feed an article's body or headline into a neural encoder---a convolutional network, a recurrent model, or a BERT variant---and predict a veracity label based on linguistic cues alone~\cite{wang2017liar,rashkin2017truthful}. While such approaches capture stylistic anomalies reasonably well, they are blind to the broader information ecosystem: they cannot observe that a suspicious article originates from the same publisher as several previously debunked pieces, that it circulates within a tightly knit cluster of low-credibility accounts, or that its sharing trajectory deviates sharply from the patterns typically exhibited by genuine breaking news.
+
+Graph Neural Networks (GNNs) offer a natural remedy by letting each article absorb signals from its neighbours through iterative message passing~\cite{kipf2017gcn}. Graph Attention Networks (GATs) refine this paradigm by learning to weight neighbours according to their relevance~\cite{velickovic2018gat}, and the more expressive GATv2 variant eliminates a static-attention limitation of the original formulation~\cite{brody2022gatv2}. Nevertheless, most graph-based detectors reported in the literature rely on a single edge type and do not integrate fine-grained temporal information about \emph{when} each article was shared.
+
+This paper addresses these gaps with four contributions:
+\begin{enumerate}
+    \item A \textbf{multi-signal propagation graph} with four distinct edge types that collectively model content overlap, publisher linkage, echo-chamber dynamics, and viral bridging across 23,196 articles.
+    \item A \textbf{temporal feature-engineering pipeline} that decodes Twitter Snowflake identifiers to recover sharing timestamps and derives 14 statistical descriptors of each article's spreading behaviour---features that alone attain 88.37\% F1 with a basic Random Forest.
+    \item A \textbf{Graph Transformer architecture} augmented with a virtual node that achieves 94.80\% weighted F1 on FakeNewsNet, a 2.86-point gain over the best non-temporal baseline.
+    \item A \textbf{quantitative echo-chamber analysis} showing that fake articles direct 70.5\% of their learned attention toward other fake neighbours.
+\end{enumerate}
+
+%% ═════════════════════════════════════════════
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Content-Driven Detection}
+Substantial early work targeted linguistic markers of deception. Wang~\cite{wang2017liar} introduced the LIAR benchmark for short political statements, while Rashkin et al.~\cite{rashkin2017truthful} examined hedging, subjectivity, and sensationalism as discriminative cues. Pre-trained language models such as BERT~\cite{devlin2019bert} and Sentence-BERT~\cite{reimers2019sbert} subsequently raised the ceiling on text-only classifiers by providing contextualised embeddings. These methods, however, cannot exploit relational or temporal signals.
+
+\subsection{Propagation and Network Approaches}
+Monti et al.~\cite{monti2019fakenews} applied geometric deep learning to retweet cascades, finding structural differences between fake and real diffusion trees. Lu and Li~\cite{lu2020gcan} proposed GCAN, jointly modelling user interactions and retweet graphs. Ma et al.~\cite{ma2018rumor} employed tree-structured recursive networks over reply chains. All require detailed user-level cascade data that is seldom available at scale.
+
+\subsection{GNNs for Misinformation}
+Shu et al.~\cite{shu2019defend} built dEFEND with co-attention over news--comment graphs. Nguyen et al.~\cite{nguyen2020fang} constructed a heterogeneous graph linking articles, sources, and users. Hamilton et al.~\cite{hamilton2017graphsage} introduced GraphSAGE for scalable inductive learning. While these studies confirm the value of graph structure, they typically employ a single edge type and omit temporal spreading dynamics.
+
+\subsection{Temporal Analysis of Information Spread}
+Vosoughi et al.~\cite{vosoughi2018spread} demonstrated empirically that falsehoods diffuse faster and more broadly than truthful content on Twitter. Kwon et al.~\cite{kwon2017rumor} extracted temporal features from tweet cascades at multiple time scales. Ruchansky et al.~\cite{ruchansky2017csi} fused user-engagement sequences with article embeddings via an LSTM. None of these works combine temporal signals with graph attention in a unified architecture.
+
+\subsection{Identified Gaps}
+No prior study on FakeNewsNet jointly combines (i)~multi-edge graph construction, (ii)~temporal features recovered from Snowflake identifiers without external APIs, (iii)~a Graph Transformer with a virtual node, and (iv)~interpretability analysis of echo-chamber effects in the learned attention weights.
+
+%% ═════════════════════════════════════════════
+\section{Problem Statement}
+\label{sec:problem}
+
+Existing detectors treat articles as independent instances, ignoring the relational and temporal context that frequently constitutes the strongest indicator of fabrication. We seek a \emph{graph-based node-classification framework} that jointly leverages:
+\begin{itemize}
+    \item \textbf{Semantic features} from Sentence-BERT embeddings encoding article content.
+    \item \textbf{Structural features} including degree centrality and Node2Vec embeddings describing each article's position in the network.
+    \item \textbf{Temporal features} derived from decoded Snowflake timestamps capturing the dynamics of social sharing.
+    \item \textbf{Learned relational features} via GATv2 attention that adaptively weights the informativeness of each neighbour.
+\end{itemize}
+The system should surpass 94\% weighted F1 on FakeNewsNet, demonstrate through ablation that temporal features contribute a statistically significant performance increment, and yield interpretable attention weights.
+
+%% ═════════════════════════════════════════════
+\section{Proposed Methodology}
+\label{sec:method}
+
+The pipeline comprises six stages: data preprocessing, graph construction, graph enrichment, feature augmentation, temporal analysis, and model training.
+
+\subsection{Data Preprocessing}
+Raw CSV files from FakeNewsNet~\cite{shu2020fakenewsnet} are cleaned by lowercasing headlines, removing non-alphanumeric characters, and collapsing whitespace. Each cleaned headline is then encoded into a 384-dimensional dense vector using the \texttt{all-MiniLM-L6-v2} Sentence-BERT model~\cite{reimers2019sbert}:
+\begin{equation}
+\mathbf{x}_i = \mathrm{SBERT}(\mathrm{title}_i) \in \mathbb{R}^{384}.
+\end{equation}
+
+\subsection{Graph Construction}
+Each of the 23,196 articles becomes a node. An undirected edge $(i,j)$ is established when the cosine similarity of the corresponding embeddings exceeds a threshold $\tau{=}0.7$:
+\begin{equation}
+\mathrm{sim}(\mathbf{x}_i, \mathbf{x}_j) = \frac{\mathbf{x}_i \cdot \mathbf{x}_j}{\|\mathbf{x}_i\| \, \|\mathbf{x}_j\|} > \tau.
+\end{equation}
+This initial construction yields approximately 10,000 edges with an average degree of 0.86.
+
+\subsection{Graph Enrichment}
+Four complementary strategies densify the graph to better reflect real-world propagation:
+\begin{enumerate}
+    \item \textbf{Content similarity edges} ($\tau{=}0.75$): 95,325 additional edges weighted by similarity score.
+    \item \textbf{Same-source edges}: articles from the same publisher domain are connected (top-$k$ temporally proximate pairs), adding ${\sim}$1,000 edges.
+    \item \textbf{Echo-chamber edges}: pairs sharing the same label with similarity above 0.8 are linked with elevated weights (${\sim}$10,000 edges).
+    \item \textbf{High-activity edges}: all nodes above the 95th-percentile degree are interconnected (594 edges).
+\end{enumerate}
+Post-enrichment the graph contains 106,919 edges, an average degree of 9.22, and a 10.7$\times$ increase in density.
+
+\subsection{Feature Augmentation}
+Ten graph-topological statistics (in-degree, out-degree, total degree, clustering coefficient, PageRank, core number, triangle count, local density, betweenness centrality, closeness centrality) and 128-dimensional Node2Vec embeddings~\cite{grover2016node2vec} (walk length 80, 10 walks per node) are appended, yielding a 522-dimensional vector per node.
+
+\subsection{Temporal Spreading Dynamics}
+\label{sec:temporal}
+
+Twitter's Snowflake format embeds a millisecond timestamp within each 64-bit tweet identifier:
+\begin{equation}
+t_{\mathrm{ms}} = (\mathrm{id} \gg 22) + 1{,}288{,}834{,}974{,}657.
+\end{equation}
+Decoding the 2,063,442 tweet identifiers in the dataset recovers valid timestamps for 93.5\% of articles, spanning 2010--2018, with no external API required.
+
+From each article's decoded timestamps, 14 features are computed: spread duration, propagation speed, burstiness (coefficient of variation of inter-tweet intervals), early ratio, late ratio, early-to-late ratio, peak-bin position, temporal entropy, mean/standard-deviation/median inter-tweet interval, interval skewness, log tweet count, and first-half acceleration. All 14 features exhibit statistically significant differences between classes ($p < 0.001$). A standalone Random Forest trained exclusively on these features attains 88.37\% F1.
+
+After concatenation, each node is represented by a 536-dimensional vector:
+\begin{equation}
+\mathbf{x}_i^{\mathrm{final}} = [\mathbf{x}_i^{\mathrm{BERT}} \| \mathbf{x}_i^{\mathrm{graph}} \| \mathbf{x}_i^{\mathrm{N2V}} \| \mathbf{x}_i^{\mathrm{temp}}] \in \mathbb{R}^{536}.
+\end{equation}
+
+%% ═════════════════════════════════════════════
+\section{System Architecture}
+\label{sec:arch}
+
+% ── Place system architecture figure here ──
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{images/system_architecture.png}
+    \caption{End-to-end pipeline of the proposed framework: raw data ingestion, graph construction and enrichment, multi-signal feature augmentation, temporal analysis, and Graph Transformer classification.}
+    \label{fig:arch}
+\end{figure}
+
+The classifier is a Graph Transformer with four layers, GATv2 multi-head attention ($K{=}8$ heads), and a virtual node for global context.
+
+\textbf{Input Projection.} The 536-dimensional feature vector is projected to a hidden dimension $d{=}256$:
+\begin{equation}
+\mathbf{h}_i^{(0)} = \mathbf{W}_{\mathrm{proj}}\,\mathbf{x}_i^{\mathrm{final}} + \mathbf{b}_{\mathrm{proj}}.
+\end{equation}
+
+\textbf{GATv2 Local Attention.} In each layer, node $i$ attends to neighbour $j$ via head $k$:
+\begin{equation}
+\alpha_{ij}^{(k)} = \frac{\exp\!\big(\mathbf{a}^{(k)\top}\mathrm{LeakyReLU}\big(\mathbf{W}^{(k)}[\mathbf{h}_i \| \mathbf{h}_j]\big)\big)}{\sum_{m \in \mathcal{N}(i)} \exp\!\big(\mathbf{a}^{(k)\top}\mathrm{LeakyReLU}\big(\mathbf{W}^{(k)}[\mathbf{h}_i \| \mathbf{h}_m]\big)\big)}.
+\end{equation}
+
+\textbf{Virtual Node.} A global summary is computed by averaging all node states and transformed through an MLP:
+\begin{equation}
+\mathbf{v}^{(\ell+1)} = \mathrm{MLP}\!\left(\frac{1}{N}\sum_{i=1}^{N}\mathbf{h}_i^{(\ell)}\right),
+\end{equation}
+then broadcast and fused with each node's local representation:
+$\mathbf{h}_i^{(\ell+1)} = \mathrm{MLP}([\mathbf{h}_i^{\mathrm{att}} \| \mathbf{v}^{(\ell+1)}])$.
+
+Layer normalisation and residual connections stabilise training throughout.
+
+\textbf{Output Head.} After four layers, a two-layer MLP produces class logits:
+\begin{equation}
+\hat{y}_i = \mathrm{softmax}\!\big(\mathbf{W}_2\,\mathrm{GELU}(\mathbf{W}_1\mathbf{h}_i^{(4)}+\mathbf{b}_1)+\mathbf{b}_2\big).
+\end{equation}
+The total model contains 7,057,666 trainable parameters.
+
+% ── Place model architecture figure here ──
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{images/model_architecture.png}
+    \caption{Graph Transformer architecture: 536-dim input is projected to 256-dim and processed through four GATv2 layers with virtual-node global context and residual connections.}
+    \label{fig:model}
+\end{figure}
+
+%% ═════════════════════════════════════════════
+\section{Dataset Description}
+\label{sec:dataset}
+
+The FakeNewsNet repository~\cite{shu2020fakenewsnet} aggregates articles verified by two independent fact-checking platforms. Table~\ref{tab:dataset} summarises its composition.
+
+\begin{table}[t]
+\centering
+\caption{Dataset composition by source and veracity label.}
+\label{tab:dataset}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Source} & \textbf{Fake} & \textbf{Real} & \textbf{Total}\\
+\midrule
+GossipCop  & 5,215  & 16,817 & 22,032\\
+PolitiFact & 540    & 624    & 1,164\\
+\midrule
+\textbf{Combined} & \textbf{5,755} & \textbf{17,441} & \textbf{23,196}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The dataset exhibits a 3:1 class imbalance favouring real news, addressed via class-weighted cross-entropy during training. It contains 2,063,442 Snowflake tweet identifiers (average ${\sim}$89 per article), of which 93.5\% decode successfully to timestamps spanning 2010--2018. Data is partitioned 80/10/10 (train/validation/test) using stratified sampling.
+
+%% ═════════════════════════════════════════════
+\section{Implementation Details}
+\label{sec:impl}
+
+The framework is implemented in Python~3.10 with PyTorch~2.0 and PyTorch Geometric. Sentence-BERT embeddings are generated using the \texttt{sentence-transformers} library. Node2Vec walks use the \texttt{torch-geometric} implementation. Training employs the Adam optimiser ($\eta{=}10^{-3}$, weight decay $5{\times}10^{-4}$), cosine-annealing schedule ($\eta_{\min}{=}10^{-6}$), gradient clipping at norm 1.0, and early stopping with patience of 20 evaluation cycles (checked every 5 epochs). The model converges around epoch~55 (validation F1 94.18\%) and is halted by early stopping at epoch~75.
+
+%% ═════════════════════════════════════════════
+\section{Experimental Results and Analysis}
+\label{sec:results}
+
+\subsection{Model Performance Evolution}
+
+Table~\ref{tab:evolution} traces performance as successive components are added.
+
+\begin{table}[t]
+\centering
+\caption{Progressive improvement across model configurations.}
+\label{tab:evolution}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Configuration} & \textbf{F1 (\%)} & \textbf{Acc.\ (\%)}\\
+\midrule
+GAT baseline (500 nodes)          & 88.24 & ---\\
+GAT full-scale (23\,K nodes)      & 91.76 & ---\\
+Graph Transformer + Virtual Node  & 91.94 & 92.21\\
++ Node2Vec (522-dim)              & 91.94 & 92.21\\
+\textbf{+ Temporal (536-dim)}     & \textbf{94.80} & \textbf{94.83}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two largest gains arise from scaling to the full graph (+3.52 F1) and from integrating temporal features (+2.86 F1).
+
+\subsection{Detailed Classification Metrics}
+
+Table~\ref{tab:perclass} reports per-class performance on the 3,481-article test set.
+
+\begin{table}[t]
+\centering
+\caption{Per-class metrics on the test set.}
+\label{tab:perclass}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Class} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{Support}\\
+\midrule
+Fake & 91.1\% & 87.7\% & 89.4\% & 864\\
+Real & 96.0\% & 97.2\% & 96.6\% & 2,617\\
+\midrule
+\textbf{Weighted Avg.} & --- & --- & \textbf{94.80\%} & 3,481\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Impact of Temporal Features}
+
+\begin{table}[t]
+\centering
+\caption{Effect of temporal features on key metrics.}
+\label{tab:temporal_impact}
+\begin{tabular}{lccc}
+\toprule
+ & \textbf{F1} & \textbf{Acc.} & \textbf{Fake Recall}\\
+\midrule
+Without temporal & 91.94\% & 92.21\% & ${\sim}$76\%\\
+With temporal    & 94.80\% & 94.83\% & 87.7\%\\
+\midrule
+\textbf{Gain}    & \textbf{+2.86} & \textbf{+2.62} & \textbf{+11.7}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The most pronounced improvement appears in fake-news recall (+11.7 points), indicating that temporal features enable the model to catch fabricated articles whose content and structural signatures alone were insufficient.
+
+%% ═════════════════════════════════════════════
+\section{Performance Evaluation}
+\label{sec:perf}
+
+\subsection{Temporal Feature Discriminative Power}
+
+Every temporal feature passes a two-sided Mann--Whitney~$U$ test at $p<0.001$. Key contrasts: fabricated articles circulate for a median of 481 hours versus 65 hours for genuine ones ($7.4\times$), but propagate at only 0.07 tweets/hour compared with 0.76 ($11.7\times$ slower). Late-phase activity accounts for 23.3\% of fake sharing versus 8.2\% for real sharing.
+
+% ── Place temporal-curves figure here ──
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{images/temporal_curves.png}
+    \caption{Average spreading curves for fake (dashed) and real (solid) articles. Real news exhibits a sharp burst followed by rapid decay; fake news shows a lower peak with a sustained tail.}
+    \label{fig:curves}
+\end{figure}
+
+\subsection{Standalone Temporal Classification}
+
+A Random Forest trained exclusively on the 14 temporal features yields 88.37\% F1; the 48-bin spreading curves alone reach 81.91\%; combining both gives 88.53\%, confirming that the handcrafted features already capture the most discriminative temporal patterns.
+
+\subsection{Temporal Integration Strategy Comparison}
+
+\begin{table}[t]
+\centering
+\caption{Comparison of temporal integration strategies.}
+\label{tab:integration}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Approach} & \textbf{F1 (\%)} & \textbf{Acc.\ (\%)}\\
+\midrule
+Feature Concatenation (536-dim)      & \textbf{94.80} & \textbf{94.83}\\
+Dual Encoder Fusion (320-dim)        & 94.24 & 94.31\\
+Full Concatenation (584-dim)         & 94.71 & 94.74\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Simple concatenation of 14 features outperforms both the dual-encoder and full-concatenation alternatives, indicating that a compact, well-engineered feature set suffices without elaborate fusion architectures.
+
+\subsection{Attention Analysis and Echo-Chamber Effects}
+
+Sampling 500 articles from each class and averaging GATv2 attention weights reveals an asymmetric pattern: fake articles allocate 70.5\% of attention to fake neighbours, whereas real articles direct 62.3\% to real neighbours. This learned echo-chamber effect emerges without any explicit supervision and offers interpretable evidence for content-moderation workflows.
+
+Layer-wise inspection shows that early layers cast broad attention (average 0.125, max 0.82), while deeper layers concentrate sharply (peak 0.91), consistent with a progressive refinement of decision-critical signals.
+
+%% ═════════════════════════════════════════════
+\section{Discussion}
+\label{sec:discussion}
+
+Three observations merit emphasis. First, the temporal signal is remarkably strong on its own---88\% F1 without any content or graph features---suggesting that \emph{how} news spreads is nearly as diagnostic as \emph{what} it says. Second, the simplest integration strategy (feature concatenation) outperforms more complex fusion architectures, reinforcing the principle that well-chosen features often trump architectural sophistication. Third, the echo-chamber finding has practical implications: platforms could flag articles whose attention neighbours are predominantly classified as fake, providing moderators with an actionable, interpretable rationale rather than an opaque confidence score.
+
+Several limitations should be acknowledged. FakeNewsNet is English-only and skewed toward entertainment news (${\sim}$95\% GossipCop), limiting generalisability. The Snowflake decoding technique applies specifically to Twitter identifiers from the 2010--2018 era. The graph is constructed once and does not evolve dynamically as new articles appear. Finally, the 3:1 class imbalance, although mitigated by weighted loss, still manifests as a gap between fake recall (87.7\%) and real recall (97.2\%).
+
+%% ═════════════════════════════════════════════
+\section{Conclusion}
+\label{sec:conclusion}
+
+This work demonstrates that combining semantic, structural, and temporal signals within a unified graph attention framework substantially improves fake news detection. By decoding over two million Twitter Snowflake identifiers, we uncovered temporal spreading patterns---fake news simmers slowly over weeks while genuine news spikes and fades---that contribute a 2.86-point F1 gain and an 11.7-point improvement in fake-news recall. The resulting Graph Transformer with GATv2 attention and a virtual node achieves 94.80\% weighted F1 on FakeNewsNet. The learned attention weights further reveal a quantifiable echo-chamber effect, offering interpretable evidence for moderation decisions.
+
+%% ═════════════════════════════════════════════
+\section{Future Work}
+\label{sec:future}
+
+Several extensions are planned. Multilingual BERT variants (mBERT, XLM-RoBERTa) could generalise the approach to non-English content. Temporal GNNs that process evolving graph snapshots would model dynamic propagation more faithfully. A streaming version capable of incremental graph updates and early detection within the first few hours of spreading would move the system toward real-time deployment. Replacing handcrafted temporal features with a learned encoder (e.g., a 1D-CNN over spreading curves) may uncover patterns missed by manual design. Finally, adversarial robustness testing---including edge-injection and label-noise experiments---would quantify the system's resilience to manipulation.
+
+%% ═════════════════════════════════════════════
+\bibliographystyle{IEEEtran}
+\bibliography{ieee_paper}
+
+\end{document}
