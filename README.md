@@ -20,6 +20,18 @@ Components:
 - Social context (user profiles, content, followers, followees)
 - User-user and user-post interaction graphs
 
+## 🔁 Pipeline
+
+```mermaid
+flowchart LR
+    RAW["FakeNewsNet<br/>raw JSON"] --> PRE["Preprocess"]
+    PRE --> G["Build propagation graph<br/>news · users · posts"]
+    G --> F["Features<br/>content · source credibility<br/>temporal · echo chamber"]
+    F --> GAT["GATv2 model"]
+    GAT --> OUT["Fake / Real"]
+    GAT --> ATT["Attention maps<br/>key spreaders"]
+```
+
 ## 🏗️ Project Structure
 
 ```
